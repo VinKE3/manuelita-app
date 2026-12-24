@@ -1,0 +1,41 @@
+# REGLAS DEL PROYECTO (ARQUITECTURA, DISEÑO, SEGURIDAD, SUPABASE Y EXPO)
+
+## 1. Stack Obligatorio
+- **Web (`web/`):** Next.js (App Router), TypeScript estricto, Tailwind CSS v4 (`@theme inline` en `globals.css`), shadcn/ui, Drizzle ORM, Zod, React Server Actions.
+- **Base de Datos y Storage:** Supabase (PostgreSQL con Pooler `prepare: false` + Supabase Storage bucket `flyers`).
+- **Móvil (`mobile/`):** Expo (React Native), TypeScript estricto, Expo Router, `expo-secure-store`, `expo-notifications`, `expo-image`, `@react-native-async-storage/async-storage`, Zod, EAS Build (`.apk`).
+- **Notificaciones Push:** `expo-server-sdk` desde `web/src/lib/notifications/expo-push.ts`.
+- **Dependencias aisladas:** NO usar `npm workspaces` entre `web/` y `mobile/` para evitar conflictos de React / Metro bundler.
+
+## 2. Reglas de UI/UX Web (Estética Linear / Supabase)
+- PROHIBIDO el diseño genérico de IA: Prohibido iniciar con 4 tarjetas cuadradas idénticas arriba o sombras difusas (`shadow-2xl`).
+- PROHIBIDO colores fijos arbitrarios (como `bg-blue-600` o `text-gray-400`). Usa EXCLUSIVAMENTE tokens semánticos (`bg-background`, `bg-card`, `bg-muted`, `text-foreground`, `text-muted-foreground`, `bg-primary`, `text-primary-foreground`, `bg-success`, `bg-warning`, `border-border`).
+- Usa Bento Grids asimétricos, tablas densas y legibles, fuentes `font-mono` para IDs, DNI, fechas y cifras numéricas.
+
+## 3. Estándar de Seguridad Universal (Zero Trust)
+- Cero Identidad del Cliente: PROHIBIDO recibir `userId`, `tenantId`, `workerId` o `role` en parámetros de entrada. Se obtienen del payload firmado en `guardedAction` (Web) o `requireWorkerAuth` (Móvil).
+- Validación Estricta: Todo esquema Zod en backend debe terminar en `.strict()`.
+- Prevención de IDOR: Toda consulta en `services/` debe filtrar por `userId`, `workerId` o `tenantId` del contexto autenticado.
+- Variables de Entorno: Validar siempre mediante `import { env } from "@/env"` en `web/` y `src/lib/env.ts` en `mobile/`.
+- Tokens firmados (`crypto.ts`): 100% Web Crypto API (sin `Buffer`), siempre con `exp` obligatorio y validado en cada verificación.
+- Rutas Móviles (`/api/mobile/*`): Autenticación por header `Authorization: Bearer <token>` y respuestas JSON `401` (nunca redirecciones HTML a `/login`).
+- Login solo con DNI: Exponer únicamente información operativa/informativa (convocatorias y flyers). Nunca exponer boletas, pagos ni datos sensibles sin un segundo factor.
+
+## 4. Supabase (Postgres + Storage)
+- Usar `prepare: false` en Drizzle para compatibilidad con Supabase Transaction Pooler (puerto 6543).
+- El cliente `supabaseAdmin` (`SUPABASE_SERVICE_ROLE_KEY`) es exclusivamente Server-Only. Nunca importarlo en componentes cliente ni en `mobile/`.
+- Nunca guardar imágenes en PostgreSQL ni en disco local de Next.js: usar `web/src/lib/supabase/server.ts`.
+
+## 5. Expo React Native (`mobile/`)
+- Guardar tokens únicamente en `expo-secure-store` mediante `src/lib/auth-storage.ts` (con fallback `AsyncStorage` solo para web).
+- Consumir APIs siempre mediante `src/lib/api.ts` apuntando a `/api/mobile/*`.
+- Usar `expo-image` para flyers (caching automático en dispositivos gama baja y señal inestable).
+- Los builds Android deben generar `.apk` (`eas.json`: `"buildType": "apk"`).
+
+## 6. Separación Estricta de Lógica, UI y Métodos HTTP (`web/`)
+- Componentes UI Puros (`components/`): PROHIBIDO mezclar lógica de negocio o fetching dentro de componentes visuales. Extraer estado complejo y handlers a Custom Hooks en `features/[modulo]/hooks/use-[nombre].ts`.
+- Capa de Servicios (`services/`): Encapsular consultas de Drizzle ORM en `features/[modulo]/services/`.
+- Segregación de APIs por Método HTTP (`api/`): Todo archivo `src/app/api/[recurso]/route.ts` debe ser un enrutador delgado que importe controladores separados desde `features/[modulo]/api/` (`get.ts`, `post.ts`, `patch.ts`, `delete.ts`).
+
+## 7. Progreso
+- Cada cambio relevante debe quedar registrado actualizando `progress.md`.

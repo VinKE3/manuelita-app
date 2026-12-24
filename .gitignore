@@ -1,0 +1,38 @@
+# Dependencies
+node_modules/
+
+# Environment variables (never commit real secrets)
+.env
+.env.local
+.env.*.local
+
+# Next.js
+web/.next/
+web/out/
+web/next-env.d.ts
+
+# Expo / React Native
+mobile/.expo/
+mobile/dist/
+mobile/web-build/
+mobile/android/
+mobile/ios/
+mobile/expo-env.d.ts
+*.apk
+*.aab
+*.ipa
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+
+# Firebase credentials (add via EAS Secrets or local only)
+mobile/google-services.json
+mobile/GoogleService-Info.plist
+
+# Logs & OS
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db

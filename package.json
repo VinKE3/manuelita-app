@@ -1,0 +1,15 @@
+{
+  "name": "manuelita-demo",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Plataforma de convocatorias y flyers para el fundo en Ica (Next.js + Supabase + Expo)",
+  "scripts": {
+    "dev:web": "npm --prefix web run dev",
+    "build:web": "npm --prefix web run build",
+    "dev:mobile": "npm --prefix mobile run start",
+    "android:mobile": "npm --prefix mobile run android",
+    "db:push": "npm --prefix web run db:push",
+    "db:generate": "npm --prefix web run db:generate",
+    "db:studio": "npm --prefix web run db:studio"
+  }
+}
