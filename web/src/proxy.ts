@@ -2,10 +2,14 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { verifySignedPayload, type SessionPayload } from "@/lib/security/crypto";
 
-const AUTH_PAGES = ["/login", "/register", "/forgot-password"];
+const AUTH_PAGES = ["/login"];
 const PUBLIC_API_ROUTES = ["/api/public", "/api/health"];
 const MOBILE_API_PREFIX = "/api/mobile";
-const ADMIN_ROUTES = ["/admin", "/api/admin"];
+const SUPER_ADMIN_PAGES = ["/dashboard/admins"];
+
+function isAdmin(role?: SessionPayload["role"]): boolean {
+  return role === "admin" || role === "super_admin";
+}
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -20,9 +24,11 @@ export async function proxy(request: NextRequest) {
 
   const isPublicApi = PUBLIC_API_ROUTES.some((route) => pathname.startsWith(route));
   const isMobileApi = pathname.startsWith(MOBILE_API_PREFIX);
-  const isAuthPage = AUTH_PAGES.some((route) => pathname.startsWith(route));
-  const isAdminRoute = ADMIN_ROUTES.some((route) => pathname.startsWith(route));
+  const isAuthPage = AUTH_PAGES.some((route) => pathname === route || pathname.startsWith(`${route}/`));
   const isApiRoute = pathname.startsWith("/api/");
+  const isSuperAdminPage = SUPER_ADMIN_PAGES.some(
+    (route) => pathname === route || pathname.startsWith(`${route}/`)
+  );
 
   // 1. APIs públicas y móviles no usan cookies de redirección HTML (móvil autentica con Bearer)
   if (isPublicApi || isMobileApi) {
@@ -34,25 +40,41 @@ export async function proxy(request: NextRequest) {
     ? await verifySignedPayload<SessionPayload>(sessionCookie)
     : { valid: false, data: undefined };
 
-  // 2. Bloquear acceso sin sesión válida a rutas privadas
-  if (!session.valid && !isAuthPage) {
+  const hasValidAdminSession = session.valid && isAdmin(session.data?.role);
+
+  // 2. Raíz del sitio: redirigir según sesión
+  if (pathname === "/") {
+    return NextResponse.redirect(
+      new URL(hasValidAdminSession ? "/dashboard/trabajadores" : "/login", request.url)
+    );
+  }
+
+  // 3. Bloquear acceso sin sesión admin válida a rutas privadas
+  if (!hasValidAdminSession && !isAuthPage) {
     if (isApiRoute) {
       return NextResponse.json({ error: "No autenticado" }, { status: 401 });
     }
     const loginUrl = new URL("/login", request.url);
-    loginUrl.searchParams.set("redirect", pathname);
+    if (pathname.startsWith("/dashboard")) {
+      loginUrl.searchParams.set("redirect", pathname);
+    }
     const response = NextResponse.redirect(loginUrl);
     if (sessionCookie) response.cookies.delete("session_token");
     return response;
   }
 
-  // 3. Redirigir usuarios autenticados fuera de páginas de autenticación (nunca en rutas API)
-  if (session.valid && isAuthPage) {
-    return NextResponse.redirect(new URL("/dashboard", request.url));
+  // 4. Redirigir administradores autenticados fuera de /login
+  if (hasValidAdminSession && isAuthPage) {
+    return NextResponse.redirect(new URL("/dashboard/trabajadores", request.url));
   }
 
-  // 4. Verificar rol extraído del payload firmado criptográficamente
-  if (isAdminRoute && session.data?.role !== "admin") {
+  // 5. Restringir /dashboard/admins solo a super_admin
+  if (isSuperAdminPage && session.data?.role !== "super_admin") {
+    return NextResponse.redirect(new URL("/dashboard/trabajadores", request.url));
+  }
+
+  // 6. Restringir /api/admin a roles admin / super_admin
+  if (pathname.startsWith("/api/admin") && !hasValidAdminSession) {
     return NextResponse.json({ error: "Acceso denegado: permisos insuficientes" }, { status: 403 });
   }
 

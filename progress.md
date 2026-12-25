@@ -1,34 +1,45 @@
-# Estado del Proyecto: Scaffold Inicial Completado
+# Estado del Proyecto: MVP Conectado a Supabase Listo para Pruebas
 
 ## 1. Objetivo General
-Plataforma web administrativa y app móvil Android (`.apk`) para reclutamiento semanal/mensual de trabajadores (destajo/cosecha de uva, arándanos, etc.) del fundo en Ica, con login solo por DNI, visualización de convocatorias y flyers, y notificaciones push.
+Demostración real (sin mocks) para RR.HH. del fundo Manuelita (Ica): Dashboard Web desplegable en Vercel + App Android `.apk` en Expo, ambos consultando la misma base de datos Supabase (PostgreSQL + Storage).
 
-## 2. Decisiones Técnicas Clave
-- **Estructura:** Dos apps independientes (`web/` y `mobile/`) sin `npm workspaces` para evitar conflictos de React / Metro bundler.
-- **Web (`web/`):** Next.js 16.5.3 (App Router) + TypeScript + Tailwind CSS v4 + shadcn/ui + Sonner + Drizzle ORM (`prepare: false` para Supabase Pooler).
-- **Base de Datos y Storage:** Supabase PostgreSQL + Supabase Storage (bucket `flyers`) con helper server-only (`web/src/lib/supabase/server.ts`).
-- **Seguridad:**
-  - `crypto.ts`: 100% Web Crypto API (sin `Buffer`), con `exp` obligatorio en tokens firmados y verificación de expiración.
-  - `proxy.ts` (Next.js 16): permite `/api/public`, `/api/health` y `/api/mobile/*` sin redirección HTML; devuelve `401` JSON para rutas API privadas; valida rol `admin` en `/admin` y `/api/admin`.
-  - `mobile-auth.ts`: autenticación `Authorization: Bearer <token>` con rol `worker`.
-  - `action-guard.ts` / `get-client-ip.ts` / `rate-limit.ts`: importando tipos compartidos desde `crypto.ts`.
-- **Móvil (`mobile/`):** Expo SDK 58 + Expo Router + `expo-secure-store` + `expo-notifications` + `expo-device` + `expo-image` + `@react-native-async-storage/async-storage` + `zod` + `lucide-react-native` + `eas.json` configurado para `buildType: "apk"`.
-- **Notificaciones Push:** `web/src/lib/notifications/expo-push.ts` con `expo-server-sdk`.
+## 2. Arquitectura Implementada
+- **Esquemas Drizzle (`web/src/db/schema/`):**
+  - `admins` (`super_admin` | `admin`, contraseña con `scrypt` + salt aleatorio)
+  - `workers` (DNI 8 dígitos único, cultivos `text[]`, habilitado/inactivo, `lastLoginAt`)
+  - `convocatorias` (aforo máximo `maxCapacity`, contador atómico `confirmedCount`, `hideWhenFull`, estado `open | full | closed`, flyer opcional)
+  - `flyers` (independientes o vinculados a una convocatoria mediante `convocatoriaId`)
+  - `convocatoria_confirmations` (único por `(convocatoriaId, workerId)`)
+  - `worker_push_tokens` (tokens Expo Push vinculados a trabajadores para notificaciones reales)
+- **Subida de flyers compatible con Vercel:** Signed Upload URLs directas a Supabase Storage (`createSignedFlyerUploadUrl` + `uploadFlyerDirectToSupabase`).
+- **Aforo atómico:** `confirmWorkerAttendance` y `cancelWorkerAttendance` usan transacciones SQL condicionales para evitar sobrecupos.
+- **API Móvil (`/api/mobile/*`):**
+  - `POST /api/mobile/auth/login` (login solo por DNI + rate limiter + Bearer token 30 días)
+  - `GET /api/mobile/me`
+  - `POST /api/mobile/push-token`
+  - `GET /api/mobile/feed` (flyers activos + convocatorias filtradas por `hideWhenFull`)
+  - `POST` / `DELETE /api/mobile/convocatorias/[id]/confirm`
+- **Dashboard Web (`web/src/app/(dashboard)/`):**
+  - `/login` (acceso administrativo)
+  - `/dashboard/trabajadores` (CRUD, filtros, indicador de push Android)
+  - `/dashboard/convocatorias` (Convocatorias + Flyers + subida directa + enviar push + modal de trabajadores confirmados)
+  - `/dashboard/admins` (solo `super_admin`: crear y activar/desactivar administradores)
+- **App Móvil Android (`mobile/src/app/`):**
+  - `/login` (solo DNI 8 dígitos)
+  - `/(tabs)` → Convocatorias (flyers destacados, aforo en vivo, botón `CONFIRMAR ASISTENCIA` / `AFORO COMPLETO` / cancelar)
+  - `/(tabs)/flyers` → Galería de flyers con caché en disco (`expo-image`) y visor pantalla completa.
 
 ## 3. Estado de Módulos
-- [x] Scaffold `web/` (Next.js 16, Drizzle, Supabase JS, Expo Server SDK, shadcn/ui)
-- [x] Corrección de los 4 errores detectados en `init-master.sh` (`SessionPayload`, `Buffer` en Edge, bypass de `/api/mobile` y `/api/public` en proxy, `exp` en tokens)
-- [x] Scaffold `mobile/` (Expo SDK 58, `eas.json` APK, helpers de auth/API/push)
-- [x] Documentación raíz (`README.md`, `.cursorrules`, `.gitignore`, `package.json`)
-- [ ] Configurar credenciales reales de Supabase en `web/.env.local` y crear bucket `flyers`
-- [ ] Definir esquemas Drizzle en `web/src/db/schema/` (`workers`, `crops`, `convocatorias`, `flyers`, `worker_push_tokens`)
-- [ ] Implementar endpoints `/api/mobile/*` (login por DNI, convocatorias, flyers, registro de push token)
-- [ ] Implementar pantallas del Panel Admin en `web/` y pantallas de la App en `mobile/`
-- [ ] Configurar `eas init` y `google-services.json` (FCM) para compilar `.apk` con push
+- [x] Esquemas Drizzle + `db:seed` para Super Admin
+- [x] Seguridad Zero Trust (`scrypt`, HMAC-SHA256 con `exp`, RBAC `super_admin`/`admin`/`worker`)
+- [x] Subida directa de flyers a Supabase Storage (bypass límite 4.5 MB Vercel)
+- [x] API Móvil completa + transacciones atómicas de aforo + limpieza de tokens push inválidos
+- [x] Dashboard Web moderno (Trabajadores, Flyers y Convocatorias, Administradores)
+- [x] App Móvil Expo completa lista para APK
+- [ ] Completar `web/.env.local` con credenciales reales de Supabase y crear bucket público `flyers`
+- [ ] Ejecutar `npm run db:push` y `npm run db:seed`
+- [ ] Desplegar `web/` en Vercel
+- [ ] Vincular `eas init` + `google-services.json` (FCM) y compilar `.apk` con `npx eas build -p android --profile preview`
 
 ## 4. Tarea Actual
-- Conectar credenciales reales de Supabase en `web/.env.local` y diseñar los esquemas Drizzle del dominio.
-
-## 5. Bloqueos / Notas
-- En `web/`, el comando `shadcn@latest add ... form ...` usa la versión 4.x de shadcn (no instaló `form.tsx`; usar `react-hook-form` + `zod` + componentes `Input`/`Textarea` directamente o crear un wrapper propio).
-- En entorno Serverless multi-instancia (Vercel), migrar `rate-limit.ts` a `@upstash/ratelimit`.
+- Conectar Supabase real (`web/.env.local`), correr migración/seed, desplegar en Vercel y compilar el `.apk` de demostración.

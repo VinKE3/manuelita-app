@@ -1,10 +1,11 @@
-export type UserRole = "user" | "admin" | "moderator" | "worker";
+export type UserRole = "super_admin" | "admin" | "worker";
 
 export type SessionPayload = {
   userId: string;
   role: UserRole;
+  email?: string;
+  fullName?: string;
   dni?: string;
-  tenantId?: string;
   exp?: number;
 };
 

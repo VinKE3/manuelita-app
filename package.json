@@ -10,6 +10,7 @@
     "android:mobile": "npm --prefix mobile run android",
     "db:push": "npm --prefix web run db:push",
     "db:generate": "npm --prefix web run db:generate",
-    "db:studio": "npm --prefix web run db:studio"
+    "db:studio": "npm --prefix web run db:studio",
+    "db:seed": "npm --prefix web run db:seed"
   }
 }
