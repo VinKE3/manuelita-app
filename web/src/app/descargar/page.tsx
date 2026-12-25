@@ -2,7 +2,7 @@ import Image from "next/image";
 import { Download, IdCard, ShieldCheck, Smartphone } from "lucide-react";
 
 const DEFAULT_APK_URL =
-  "https://expo.dev/accounts/vink3s-team/projects/manuelita-app/builds/4aa16ff0-89cb-43e8-8437-1eccf57434f7";
+  "https://expo.dev/accounts/vink3s-team/projects/manuelita-app/builds/73934063-4f3d-453e-82cc-e7df7a133ca3";
 
 export const dynamic = "force-dynamic";
 
