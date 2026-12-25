@@ -4,6 +4,7 @@ import { LogOut } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DashboardNav } from "@/components/shared/dashboard-nav";
+import { LiveAutoRefresh } from "@/components/shared/live-auto-refresh";
 import { logoutAdminAction } from "@/features/auth/actions/auth.actions";
 import { getAdminSession } from "@/lib/security/action-guard";
 
@@ -21,23 +22,15 @@ export default async function DashboardLayout({
 
   return (
     <div className="min-h-screen flex bg-background text-foreground">
-      <aside className="hidden md:flex md:w-64 md:flex-col border-r border-border bg-card/40 shrink-0">
+      <aside className="hidden md:flex md:w-64 md:flex-col border-r border-border bg-card shrink-0">
         <div className="flex h-16 flex-col justify-center gap-0.5 border-b border-border px-4">
-          <Image
-            src="/brand/manuelita-logo-dark.png"
-            alt="Manuelita"
-            width={132}
-            height={30}
-            priority
-            className="hidden dark:block h-7 w-auto self-start"
-          />
           <Image
             src="/brand/manuelita-logo-light.png"
             alt="Manuelita"
-            width={132}
-            height={31}
+            width={136}
+            height={32}
             priority
-            className="block dark:hidden h-7 w-auto self-start"
+            className="h-7 w-auto self-start"
           />
           <p className="truncate font-mono text-[10px] text-muted-foreground pl-0.5">
             Fundo Ica • RR.HH.
@@ -48,10 +41,10 @@ export default async function DashboardLayout({
           <DashboardNav isSuperAdmin={isSuperAdmin} />
         </div>
 
-        <div className="border-t border-border p-3 space-y-3">
+        <div className="border-t border-border p-3 space-y-3 bg-muted/30">
           <div className="space-y-1 px-2">
             <div className="flex items-center justify-between gap-2">
-              <p className="truncate text-xs font-medium text-foreground">
+              <p className="truncate text-xs font-semibold text-foreground">
                 {session.fullName ?? "Administrador"}
               </p>
               <Badge
@@ -76,34 +69,33 @@ export default async function DashboardLayout({
       </aside>
 
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="flex md:hidden items-center justify-between gap-3 border-b border-border bg-card/60 px-4 h-14">
-          <div className="flex items-center gap-2">
-            <Image
-              src="/brand/manuelita-logo-dark.png"
-              alt="Manuelita"
-              width={118}
-              height={27}
-              priority
-              className="hidden dark:block h-6 w-auto"
-            />
+        <header className="flex items-center justify-between gap-3 border-b border-border bg-card px-4 md:px-6 h-14">
+          <div className="flex items-center gap-2 md:hidden">
             <Image
               src="/brand/manuelita-logo-light.png"
               alt="Manuelita"
               width={118}
               height={28}
               priority
-              className="block dark:hidden h-6 w-auto"
+              className="h-6 w-auto"
             />
           </div>
-          <form action={logoutAdminAction}>
-            <Button type="submit" variant="ghost" size="sm">
-              <LogOut className="size-3.5" />
-              Salir
-            </Button>
-          </form>
+          <p className="hidden md:block text-xs font-medium text-muted-foreground">
+            Sistema de Reclutamiento y Convocatorias • Actualización automática cada 8s
+          </p>
+
+          <div className="flex items-center gap-2">
+            <LiveAutoRefresh />
+            <form action={logoutAdminAction} className="md:hidden">
+              <Button type="submit" variant="ghost" size="sm">
+                <LogOut className="size-3.5" />
+                Salir
+              </Button>
+            </form>
+          </div>
         </header>
 
-        <div className="md:hidden border-b border-border bg-card/30 px-3 py-2">
+        <div className="md:hidden border-b border-border bg-card px-3 py-2">
           <DashboardNav isSuperAdmin={isSuperAdmin} />
         </div>
 

@@ -8,6 +8,8 @@ export type WorkerListItem = {
   dni: string;
   fullName: string;
   phone: string | null;
+  labor: string | null;
+  source: string;
   crops: string[];
   isActive: boolean;
   notes: string | null;
@@ -20,6 +22,7 @@ export type WorkerStats = {
   total: number;
   active: number;
   withPush: number;
+  selfRegistered: number;
 };
 
 export async function getWorkerStats(): Promise<WorkerStats> {
@@ -33,6 +36,11 @@ export async function getWorkerStats(): Promise<WorkerStats> {
     .from(workers)
     .where(and(isNull(workers.deletedAt), eq(workers.isActive, true)));
 
+  const [selfRow] = await db
+    .select({ value: count() })
+    .from(workers)
+    .where(and(isNull(workers.deletedAt), eq(workers.source, "self_registered")));
+
   const [pushRow] = await db
     .select({
       value: sql<number>`count(distinct ${workerPushTokens.workerId})::int`,
@@ -45,6 +53,7 @@ export async function getWorkerStats(): Promise<WorkerStats> {
     total: Number(totalRow?.value ?? 0),
     active: Number(activeRow?.value ?? 0),
     withPush: Number(pushRow?.value ?? 0),
+    selfRegistered: Number(selfRow?.value ?? 0),
   };
 }
 
@@ -60,7 +69,11 @@ export async function listWorkersWithPushCount(
   const trimmed = search?.trim();
   if (trimmed) {
     const pattern = `%${trimmed}%`;
-    const searchCond = or(ilike(workers.dni, pattern), ilike(workers.fullName, pattern));
+    const searchCond = or(
+      ilike(workers.dni, pattern),
+      ilike(workers.fullName, pattern),
+      ilike(workers.labor, pattern)
+    );
     if (searchCond) conditions.push(searchCond);
   }
 
@@ -70,6 +83,8 @@ export async function listWorkersWithPushCount(
       dni: workers.dni,
       fullName: workers.fullName,
       phone: workers.phone,
+      labor: workers.labor,
+      source: workers.source,
       crops: workers.crops,
       isActive: workers.isActive,
       notes: workers.notes,
@@ -89,21 +104,29 @@ export async function listWorkersWithPushCount(
   }));
 }
 
-export async function findActiveWorkerByDni(dni: string) {
+export async function findAnyWorkerByDni(dni: string) {
   const [worker] = await db
     .select({
       id: workers.id,
       dni: workers.dni,
       fullName: workers.fullName,
       phone: workers.phone,
+      labor: workers.labor,
+      source: workers.source,
       crops: workers.crops,
       isActive: workers.isActive,
     })
     .from(workers)
-    .where(and(eq(workers.dni, dni.trim()), isNull(workers.deletedAt), eq(workers.isActive, true)))
+    .where(and(eq(workers.dni, dni.trim()), isNull(workers.deletedAt)))
     .limit(1);
 
   return worker ?? null;
+}
+
+export async function findActiveWorkerByDni(dni: string) {
+  const worker = await findAnyWorkerByDni(dni);
+  if (!worker || !worker.isActive) return null;
+  return worker;
 }
 
 export async function findActiveWorkerById(workerId: string) {
@@ -113,6 +136,8 @@ export async function findActiveWorkerById(workerId: string) {
       dni: workers.dni,
       fullName: workers.fullName,
       phone: workers.phone,
+      labor: workers.labor,
+      source: workers.source,
       crops: workers.crops,
       isActive: workers.isActive,
     })
@@ -128,6 +153,101 @@ export async function touchWorkerLastLogin(workerId: string) {
     .update(workers)
     .set({ lastLoginAt: new Date(), updatedAt: new Date() })
     .where(eq(workers.id, workerId));
+}
+
+export type SelfRegisterErrorCode = "ALREADY_EXISTS" | "BLOCKED";
+
+export class SelfRegisterError extends Error {
+  code: SelfRegisterErrorCode;
+
+  constructor(code: SelfRegisterErrorCode, message: string) {
+    super(message);
+    this.name = "SelfRegisterError";
+    this.code = code;
+  }
+}
+
+export async function selfRegisterWorker(input: {
+  dni: string;
+  fullName: string;
+  phone: string;
+  labor: string;
+}) {
+  const [existing] = await db
+    .select({
+      id: workers.id,
+      isActive: workers.isActive,
+      deletedAt: workers.deletedAt,
+    })
+    .from(workers)
+    .where(eq(workers.dni, input.dni.trim()))
+    .limit(1);
+
+  if (existing && !existing.deletedAt) {
+    if (!existing.isActive) {
+      throw new SelfRegisterError(
+        "BLOCKED",
+        "Tu DNI se encuentra observado o inactivo. Comunícate con Recursos Humanos."
+      );
+    }
+    throw new SelfRegisterError(
+      "ALREADY_EXISTS",
+      "Este DNI ya está registrado. Ingresa directamente con tu número de DNI."
+    );
+  }
+
+  if (existing && existing.deletedAt) {
+    const [restored] = await db
+      .update(workers)
+      .set({
+        fullName: input.fullName.trim(),
+        phone: input.phone.trim(),
+        labor: input.labor,
+        source: "self_registered",
+        crops: [],
+        notes: "Re-registrado desde la app móvil",
+        isActive: true,
+        deletedAt: null,
+        lastLoginAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .where(eq(workers.id, existing.id))
+      .returning({
+        id: workers.id,
+        dni: workers.dni,
+        fullName: workers.fullName,
+        phone: workers.phone,
+        labor: workers.labor,
+        source: workers.source,
+        crops: workers.crops,
+      });
+    return restored;
+  }
+
+  const [created] = await db
+    .insert(workers)
+    .values({
+      dni: input.dni.trim(),
+      fullName: input.fullName.trim(),
+      phone: input.phone.trim(),
+      labor: input.labor,
+      source: "self_registered",
+      crops: [],
+      notes: "Registrado desde la app móvil",
+      isActive: true,
+      lastLoginAt: new Date(),
+    })
+    .returning({
+      id: workers.id,
+      dni: workers.dni,
+      fullName: workers.fullName,
+      phone: workers.phone,
+      labor: workers.labor,
+      source: workers.source,
+      crops: workers.crops,
+    });
+
+  return created;
 }
 
 export async function createWorker(input: CreateWorkerInput) {
@@ -151,6 +271,8 @@ export async function createWorker(input: CreateWorkerInput) {
       .set({
         fullName: input.fullName,
         phone: input.phone?.trim() || null,
+        labor: input.labor?.trim() || null,
+        source: "admin",
         crops: normalizedCrops,
         notes: input.notes?.trim() || null,
         isActive: input.isActive,
@@ -168,6 +290,8 @@ export async function createWorker(input: CreateWorkerInput) {
       dni: input.dni,
       fullName: input.fullName,
       phone: input.phone?.trim() || null,
+      labor: input.labor?.trim() || null,
+      source: "admin",
       crops: normalizedCrops,
       notes: input.notes?.trim() || null,
       isActive: input.isActive,
@@ -198,6 +322,7 @@ export async function updateWorker(input: UpdateWorkerInput) {
       dni: input.dni,
       fullName: input.fullName,
       phone: input.phone?.trim() || null,
+      labor: input.labor?.trim() || null,
       crops: normalizedCrops,
       notes: input.notes?.trim() || null,
       isActive: input.isActive,

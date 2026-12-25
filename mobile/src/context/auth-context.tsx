@@ -1,16 +1,26 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { Platform } from "react-native";
 import * as Device from "expo-device";
-import { apiFetch } from "@/lib/api";
+import { ApiError, apiFetch } from "@/lib/api";
 import { clearAuthToken, getAuthToken, saveAuthToken } from "@/lib/auth-storage";
 import { registerForPushNotificationsAsync } from "@/lib/notifications";
-import type { WorkerProfile } from "@/types/mobile-api";
+import type { WorkerLabor, WorkerProfile } from "@/types/mobile-api";
+
+export type LoginResult = { status: "logged_in" } | { status: "needs_registration" };
+
+export type RegisterWorkerInput = {
+  dni: string;
+  fullName: string;
+  phone: string;
+  labor: WorkerLabor;
+};
 
 type AuthContextValue = {
   worker: WorkerProfile | null;
   isLoading: boolean;
   pushRegistered: boolean;
-  loginWithDni: (dni: string) => Promise<void>;
+  loginWithDni: (dni: string) => Promise<LoginResult>;
+  registerWorker: (input: RegisterWorkerInput) => Promise<void>;
   logout: () => Promise<void>;
 };
 
@@ -72,14 +82,52 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [syncPushToken]);
 
   const loginWithDni = useCallback(
-    async (dni: string) => {
+    async (dni: string): Promise<LoginResult> => {
       const cleanDni = dni.replace(/\D/g, "").trim();
+      try {
+        const data = await apiFetch<{ token: string; worker: WorkerProfile }>(
+          "/api/mobile/auth/login",
+          {
+            method: "POST",
+            skipAuth: true,
+            body: JSON.stringify({ dni: cleanDni }),
+          }
+        );
+
+        await saveAuthToken(data.token);
+        setWorker(data.worker);
+        void syncPushToken();
+        return { status: "logged_in" };
+      } catch (err: unknown) {
+        if (
+          err instanceof ApiError &&
+          err.status === 404 &&
+          err.details &&
+          typeof err.details === "object" &&
+          "code" in err.details &&
+          (err.details as { code?: string }).code === "NEEDS_REGISTRATION"
+        ) {
+          return { status: "needs_registration" };
+        }
+        throw err;
+      }
+    },
+    [syncPushToken]
+  );
+
+  const registerWorker = useCallback(
+    async (input: RegisterWorkerInput) => {
       const data = await apiFetch<{ token: string; worker: WorkerProfile }>(
-        "/api/mobile/auth/login",
+        "/api/mobile/auth/register",
         {
           method: "POST",
           skipAuth: true,
-          body: JSON.stringify({ dni: cleanDni }),
+          body: JSON.stringify({
+            dni: input.dni.replace(/\D/g, "").trim(),
+            fullName: input.fullName.trim(),
+            phone: input.phone.replace(/\D/g, "").trim(),
+            labor: input.labor,
+          }),
         }
       );
 
@@ -97,7 +145,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ worker, isLoading, pushRegistered, loginWithDni, logout }}>
+    <AuthContext.Provider
+      value={{ worker, isLoading, pushRegistered, loginWithDni, registerWorker, logout }}
+    >
       {children}
     </AuthContext.Provider>
   );

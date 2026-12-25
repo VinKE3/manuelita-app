@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { verifySignedPayload, type SessionPayload } from "@/lib/security/crypto";
 
 const AUTH_PAGES = ["/login"];
+const PUBLIC_PAGES = ["/descargar"];
 const PUBLIC_API_ROUTES = ["/api/public", "/api/health"];
 const MOBILE_API_PREFIX = "/api/mobile";
 const SUPER_ADMIN_PAGES = ["/dashboard/admins"];
@@ -22,6 +23,9 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
+  const isPublicPage = PUBLIC_PAGES.some(
+    (route) => pathname === route || pathname.startsWith(`${route}/`)
+  );
   const isPublicApi = PUBLIC_API_ROUTES.some((route) => pathname.startsWith(route));
   const isMobileApi = pathname.startsWith(MOBILE_API_PREFIX);
   const isAuthPage = AUTH_PAGES.some((route) => pathname === route || pathname.startsWith(`${route}/`));
@@ -30,8 +34,8 @@ export async function proxy(request: NextRequest) {
     (route) => pathname === route || pathname.startsWith(`${route}/`)
   );
 
-  // 1. APIs públicas y móviles no usan cookies de redirección HTML (móvil autentica con Bearer)
-  if (isPublicApi || isMobileApi) {
+  // 1. Páginas públicas (/descargar), APIs públicas y móviles no requieren sesión admin
+  if (isPublicPage || isPublicApi || isMobileApi) {
     return NextResponse.next();
   }
 

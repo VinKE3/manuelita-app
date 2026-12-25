@@ -169,12 +169,16 @@ export function ConvocatoriasFlyersClient({ initialConvocatorias, initialFlyers 
                     <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px] text-muted-foreground">
                       <span className="inline-flex items-center gap-1">
                         <Calendar className="size-3" />
-                        {new Date(conv.startDate).toLocaleString("es-PE", {
+                        {new Date(conv.startDate).toLocaleDateString("es-PE", {
                           day: "2-digit",
                           month: "short",
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
+                        })}{" "}
+                        →{" "}
+                        {new Date(conv.endDate).toLocaleDateString("es-PE", {
+                          day: "2-digit",
+                          month: "short",
+                        })}{" "}
+                        (7 días)
                       </span>
                       {conv.meetingPoint ? (
                         <span className="inline-flex items-center gap-1">
@@ -395,13 +399,29 @@ export function ConvocatoriasFlyersClient({ initialConvocatorias, initialFlyers 
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
-                <label className="text-xs font-medium text-foreground">Fecha y hora de inicio</label>
+                <label className="text-xs font-medium text-foreground">
+                  Inicio de semana (7 días automático)
+                </label>
                 <Input
                   type="datetime-local"
                   value={state.convForm.startDate}
-                  onChange={(e) =>
-                    state.setConvForm((prev) => ({ ...prev, startDate: e.target.value }))
-                  }
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    let computedEnd = "";
+                    if (val) {
+                      const d = new Date(val);
+                      if (!Number.isNaN(d.getTime())) {
+                        d.setDate(d.getDate() + 7);
+                        const pad = (n: number) => String(n).padStart(2, "0");
+                        computedEnd = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+                      }
+                    }
+                    state.setConvForm((prev) => ({
+                      ...prev,
+                      startDate: val,
+                      endDate: computedEnd,
+                    }));
+                  }}
                   required
                 />
               </div>

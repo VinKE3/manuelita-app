@@ -3,7 +3,7 @@ import { z } from "zod";
 import { signPayload } from "@/lib/security/crypto";
 import { authLimiter } from "@/lib/security/rate-limit";
 import {
-  findActiveWorkerByDni,
+  findAnyWorkerByDni,
   touchWorkerLastLogin,
 } from "@/features/workers/services/worker.service";
 import { mobileLoginSchema } from "../schemas/mobile.schema";
@@ -35,11 +35,25 @@ export async function postMobileLogin(request: Request) {
     const body = await request.json().catch(() => null);
     const parsed = mobileLoginSchema.parse(body);
 
-    const worker = await findActiveWorkerByDni(parsed.dni);
+    const worker = await findAnyWorkerByDni(parsed.dni);
     if (!worker) {
       return NextResponse.json(
-        { error: "DNI no encontrado o no habilitado en el padrón del fundo." },
+        {
+          code: "NEEDS_REGISTRATION",
+          needsRegistration: true,
+          error: "Tu DNI aún no está registrado. Completa tus datos para ingresar.",
+        },
         { status: 404 }
+      );
+    }
+
+    if (!worker.isActive) {
+      return NextResponse.json(
+        {
+          code: "WORKER_INACTIVE",
+          error: "Tu DNI se encuentra observado o inactivo. Comunícate con Recursos Humanos.",
+        },
+        { status: 403 }
       );
     }
 
@@ -62,6 +76,8 @@ export async function postMobileLogin(request: Request) {
         dni: worker.dni,
         fullName: worker.fullName,
         phone: worker.phone,
+        labor: worker.labor,
+        source: worker.source,
         crops: worker.crops,
       },
     });

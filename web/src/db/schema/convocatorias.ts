@@ -20,6 +20,7 @@ export const convocatorias = pgTable("convocatorias", {
   modality: varchar("modality", { length: 60 }).default("Destajo").notNull(),
   description: text("description").notNull(),
   startDate: timestamp("start_date", { withTimezone: true }).notNull(),
+  endDate: timestamp("end_date", { withTimezone: true }),
   meetingPoint: varchar("meeting_point", { length: 200 }),
   maxCapacity: integer("max_capacity").notNull(),
   confirmedCount: integer("confirmed_count").default(0).notNull(),

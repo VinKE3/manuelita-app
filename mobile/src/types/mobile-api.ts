@@ -1,8 +1,13 @@
+export const WORKER_LABORS = ["Poda", "Raleo", "Cosecha", "Otras Labores"] as const;
+export type WorkerLabor = (typeof WORKER_LABORS)[number];
+
 export type WorkerProfile = {
   id: string;
   dni: string;
   fullName: string;
   phone: string | null;
+  labor?: string | null;
+  source?: string;
   crops: string[];
 };
 
@@ -24,6 +29,7 @@ export type MobileConvocatoria = {
   modality: string;
   description: string;
   startDate: string;
+  endDate: string;
   meetingPoint: string | null;
   maxCapacity: number;
   confirmedCount: number;
@@ -33,6 +39,7 @@ export type MobileConvocatoria = {
   isConfirmedByMe: boolean;
   isFull: boolean;
   spotsRemaining: number;
+  conflictingConvocatoriaTitle: string | null;
 };
 
 export type MobileFeedResponse = {

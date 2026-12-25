@@ -29,6 +29,7 @@ export type ConvocatoriaFormState = {
   modality: string;
   description: string;
   startDate: string;
+  endDate: string;
   meetingPoint: string;
   maxCapacity: string;
   hideWhenFull: boolean;
@@ -54,6 +55,7 @@ const EMPTY_CONVOCATORIA: ConvocatoriaFormState = {
   modality: "Destajo",
   description: "",
   startDate: "",
+  endDate: "",
   meetingPoint: "",
   maxCapacity: "100",
   hideWhenFull: false,
@@ -109,6 +111,7 @@ export function useConvocatoriasFlyers() {
           modality: convForm.modality.trim(),
           description: convForm.description.trim(),
           startDate: new Date(convForm.startDate).toISOString(),
+          endDate: convForm.endDate ? new Date(convForm.endDate).toISOString() : null,
           meetingPoint: convForm.meetingPoint.trim() || null,
           maxCapacity: Number(convForm.maxCapacity),
           hideWhenFull: convForm.hideWhenFull,

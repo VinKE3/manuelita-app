@@ -35,40 +35,29 @@ export default function LoginPage() {
       <div className="w-full max-w-sm space-y-6">
         <div className="flex flex-col items-center gap-3 text-center">
           <Image
-            src="/brand/manuelita-logo-dark.png"
-            alt="Manuelita"
-            width={196}
-            height={45}
-            priority
-            className="hidden dark:block h-11 w-auto"
-          />
-          <Image
             src="/brand/manuelita-logo-light.png"
             alt="Manuelita"
-            width={196}
-            height={46}
+            width={210}
+            height={49}
             priority
-            className="block dark:hidden h-11 w-auto"
+            className="h-12 w-auto"
           />
-          <p className="text-xs text-muted-foreground">
+          <p className="text-sm text-muted-foreground">
             Panel de convocatorias, flyers y padrón — Fundo Ica
           </p>
         </div>
 
-        <Card className="border-border bg-card">
+        <Card className="border-border bg-card shadow-sm">
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Acceso administrativo</CardTitle>
-            <CardDescription className="text-xs">
+            <CardTitle className="text-lg">Acceso administrativo</CardTitle>
+            <CardDescription className="text-sm">
               Ingresa con tu cuenta de Recursos Humanos o Super Admin.
             </CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="space-y-1.5">
-                <label
-                  htmlFor="email"
-                  className="text-xs font-medium text-foreground"
-                >
+                <label htmlFor="email" className="text-sm font-medium text-foreground">
                   Correo electrónico
                 </label>
                 <Input
@@ -80,14 +69,12 @@ export default function LoginPage() {
                   onChange={(e) => setEmail(e.target.value)}
                   required
                   disabled={isPending}
+                  className="h-10"
                 />
               </div>
 
               <div className="space-y-1.5">
-                <label
-                  htmlFor="password"
-                  className="text-xs font-medium text-foreground"
-                >
+                <label htmlFor="password" className="text-sm font-medium text-foreground">
                   Contraseña
                 </label>
                 <Input
@@ -99,18 +86,19 @@ export default function LoginPage() {
                   onChange={(e) => setPassword(e.target.value)}
                   required
                   disabled={isPending}
+                  className="h-10"
                 />
               </div>
 
-              <Button type="submit" className="w-full" size="lg" disabled={isPending}>
-                <Lock className="size-3.5" />
+              <Button type="submit" className="w-full h-10 text-sm font-semibold" disabled={isPending}>
+                <Lock className="size-4" />
                 {isPending ? "Verificando..." : "Ingresar al panel"}
               </Button>
             </form>
           </CardContent>
         </Card>
 
-        <p className="text-center font-mono text-[11px] text-muted-foreground">
+        <p className="text-center font-mono text-xs text-muted-foreground">
           Sesión protegida • HMAC-SHA256
         </p>
       </div>

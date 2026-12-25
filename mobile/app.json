@@ -6,7 +6,13 @@
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "manuelita",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/86f5d886-2679-4069-8e18-a810ac6fc2e6"
+    },
     "ios": {
       "icon": "./assets/expo.icon",
       "bundleIdentifier": "com.manuelita.trabajadores"
@@ -30,15 +36,15 @@
       [
         "expo-notifications",
         {
-          "color": "#16a34a"
+          "color": "#2E7D32"
         }
       ],
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#09090b",
+          "backgroundColor": "#FFFFFF",
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 120
+          "imageWidth": 130
         }
       ]
     ],

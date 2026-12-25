@@ -21,6 +21,8 @@ export async function getMobileMe(request: Request) {
         dni: worker.dni,
         fullName: worker.fullName,
         phone: worker.phone,
+        labor: worker.labor,
+        source: worker.source,
         crops: worker.crops,
       },
     });

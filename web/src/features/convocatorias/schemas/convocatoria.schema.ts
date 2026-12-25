@@ -7,6 +7,7 @@ export const createConvocatoriaSchema = z
     modality: z.string().trim().min(2, "Especifica la modalidad.").max(60).default("Destajo"),
     description: z.string().trim().min(5, "Ingresa una descripción breve.").max(2000),
     startDate: z.string().min(1, "Selecciona fecha y hora de inicio."),
+    endDate: z.string().optional().nullable().or(z.literal("")),
     meetingPoint: z.string().trim().max(200).optional().nullable(),
     maxCapacity: z.coerce
       .number()

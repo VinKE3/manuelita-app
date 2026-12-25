@@ -7,6 +7,8 @@ export const workers = pgTable("workers", {
   dni: varchar("dni", { length: 8 }).notNull().unique(),
   fullName: varchar("full_name", { length: 150 }).notNull(),
   phone: varchar("phone", { length: 20 }),
+  labor: varchar("labor", { length: 60 }),
+  source: varchar("source", { length: 30 }).default("admin").notNull(),
   crops: text("crops")
     .array()
     .default(sql`'{}'::text[]`)

@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   convocatoriaConfirmations,
@@ -13,6 +13,16 @@ import type {
   UpdateConvocatoriaInput,
 } from "../schemas/convocatoria.schema";
 
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+
+export function getEffectiveEndDate(startDate: Date, endDate: Date | null): Date {
+  return endDate ?? new Date(startDate.getTime() + SEVEN_DAYS_MS);
+}
+
+export function rangesOverlap(aStart: Date, aEnd: Date, bStart: Date, bEnd: Date): boolean {
+  return aStart < bEnd && bStart < aEnd;
+}
+
 export type ConvocatoriaListItem = {
   id: string;
   title: string;
@@ -20,6 +30,7 @@ export type ConvocatoriaListItem = {
   modality: string;
   description: string;
   startDate: Date;
+  endDate: Date;
   meetingPoint: string | null;
   maxCapacity: number;
   confirmedCount: number;
@@ -36,11 +47,17 @@ export type ConvocatoriaConfirmationItem = {
   dni: string;
   fullName: string;
   phone: string | null;
+  labor: string | null;
   crops: string[];
   confirmedAt: Date;
 };
 
-export type AttendanceErrorCode = "NOT_FOUND" | "ALREADY_CONFIRMED" | "FULL" | "CLOSED";
+export type AttendanceErrorCode =
+  | "NOT_FOUND"
+  | "ALREADY_CONFIRMED"
+  | "WEEKLY_CONFLICT"
+  | "FULL"
+  | "CLOSED";
 
 export class AttendanceError extends Error {
   code: AttendanceErrorCode;
@@ -53,7 +70,7 @@ export class AttendanceError extends Error {
 }
 
 export async function listConvocatorias(): Promise<ConvocatoriaListItem[]> {
-  return db
+  const rows = await db
     .select({
       id: convocatorias.id,
       title: convocatorias.title,
@@ -61,6 +78,7 @@ export async function listConvocatorias(): Promise<ConvocatoriaListItem[]> {
       modality: convocatorias.modality,
       description: convocatorias.description,
       startDate: convocatorias.startDate,
+      endDate: convocatorias.endDate,
       meetingPoint: convocatorias.meetingPoint,
       maxCapacity: convocatorias.maxCapacity,
       confirmedCount: convocatorias.confirmedCount,
@@ -73,6 +91,11 @@ export async function listConvocatorias(): Promise<ConvocatoriaListItem[]> {
     .from(convocatorias)
     .where(isNull(convocatorias.deletedAt))
     .orderBy(desc(convocatorias.startDate), desc(convocatorias.createdAt));
+
+  return rows.map((row) => ({
+    ...row,
+    endDate: getEffectiveEndDate(row.startDate, row.endDate),
+  }));
 }
 
 export async function listConvocatoriasForWorker(workerId: string) {
@@ -84,6 +107,7 @@ export async function listConvocatoriasForWorker(workerId: string) {
       modality: convocatorias.modality,
       description: convocatorias.description,
       startDate: convocatorias.startDate,
+      endDate: convocatorias.endDate,
       meetingPoint: convocatorias.meetingPoint,
       maxCapacity: convocatorias.maxCapacity,
       confirmedCount: convocatorias.confirmedCount,
@@ -103,11 +127,28 @@ export async function listConvocatoriasForWorker(workerId: string) {
     .where(and(isNull(convocatorias.deletedAt), sql`${convocatorias.status} <> 'closed'`))
     .orderBy(desc(convocatorias.startDate));
 
+  const confirmedWindows = rows
+    .filter((r) => Boolean(r.confirmationId))
+    .map((r) => ({
+      id: r.id,
+      title: r.title,
+      start: r.startDate,
+      end: getEffectiveEndDate(r.startDate, r.endDate),
+    }));
+
   return rows
     .map((row) => {
+      const effectiveEnd = getEffectiveEndDate(row.startDate, row.endDate);
       const isConfirmedByMe = Boolean(row.confirmationId);
       const isFull = row.status === "full" || row.confirmedCount >= row.maxCapacity;
       const spotsRemaining = Math.max(row.maxCapacity - row.confirmedCount, 0);
+
+      const conflict = !isConfirmedByMe
+        ? confirmedWindows.find(
+            (w) => w.id !== row.id && rangesOverlap(row.startDate, effectiveEnd, w.start, w.end)
+          )
+        : undefined;
+
       return {
         id: row.id,
         title: row.title,
@@ -115,6 +156,7 @@ export async function listConvocatoriasForWorker(workerId: string) {
         modality: row.modality,
         description: row.description,
         startDate: row.startDate.toISOString(),
+        endDate: effectiveEnd.toISOString(),
         meetingPoint: row.meetingPoint,
         maxCapacity: row.maxCapacity,
         confirmedCount: row.confirmedCount,
@@ -124,15 +166,26 @@ export async function listConvocatoriasForWorker(workerId: string) {
         isConfirmedByMe,
         isFull,
         spotsRemaining,
+        conflictingConvocatoriaTitle: conflict?.title ?? null,
       };
     })
     .filter((item) => !(item.hideWhenFull && item.isFull && !item.isConfirmedByMe));
 }
 
 export async function createConvocatoria(input: CreateConvocatoriaInput, adminId: string) {
-  const parsedDate = new Date(input.startDate);
-  if (Number.isNaN(parsedDate.getTime())) {
+  const parsedStart = new Date(input.startDate);
+  if (Number.isNaN(parsedStart.getTime())) {
     throw new Error("Fecha de inicio inválida.");
+  }
+
+  let parsedEnd: Date;
+  if (input.endDate) {
+    parsedEnd = new Date(input.endDate);
+    if (Number.isNaN(parsedEnd.getTime()) || parsedEnd <= parsedStart) {
+      throw new Error("La fecha de fin debe ser posterior a la fecha de inicio.");
+    }
+  } else {
+    parsedEnd = new Date(parsedStart.getTime() + SEVEN_DAYS_MS);
   }
 
   const [created] = await db
@@ -142,7 +195,8 @@ export async function createConvocatoria(input: CreateConvocatoriaInput, adminId
       crop: input.crop,
       modality: input.modality,
       description: input.description,
-      startDate: parsedDate,
+      startDate: parsedStart,
+      endDate: parsedEnd,
       meetingPoint: input.meetingPoint?.trim() || null,
       maxCapacity: input.maxCapacity,
       confirmedCount: 0,
@@ -158,9 +212,19 @@ export async function createConvocatoria(input: CreateConvocatoriaInput, adminId
 }
 
 export async function updateConvocatoria(input: UpdateConvocatoriaInput) {
-  const parsedDate = new Date(input.startDate);
-  if (Number.isNaN(parsedDate.getTime())) {
+  const parsedStart = new Date(input.startDate);
+  if (Number.isNaN(parsedStart.getTime())) {
     throw new Error("Fecha de inicio inválida.");
+  }
+
+  let parsedEnd: Date;
+  if (input.endDate) {
+    parsedEnd = new Date(input.endDate);
+    if (Number.isNaN(parsedEnd.getTime()) || parsedEnd <= parsedStart) {
+      throw new Error("La fecha de fin debe ser posterior a la fecha de inicio.");
+    }
+  } else {
+    parsedEnd = new Date(parsedStart.getTime() + SEVEN_DAYS_MS);
   }
 
   const [current] = await db
@@ -185,7 +249,8 @@ export async function updateConvocatoria(input: UpdateConvocatoriaInput) {
       crop: input.crop,
       modality: input.modality,
       description: input.description,
-      startDate: parsedDate,
+      startDate: parsedStart,
+      endDate: parsedEnd,
       meetingPoint: input.meetingPoint?.trim() || null,
       maxCapacity: input.maxCapacity,
       hideWhenFull: input.hideWhenFull,
@@ -258,6 +323,7 @@ export async function listConfirmationsForConvocatoria(
       dni: workers.dni,
       fullName: workers.fullName,
       phone: workers.phone,
+      labor: workers.labor,
       crops: workers.crops,
       confirmedAt: convocatoriaConfirmations.confirmedAt,
     })
@@ -269,6 +335,27 @@ export async function listConfirmationsForConvocatoria(
 
 export async function confirmWorkerAttendance(convocatoriaId: string, workerId: string) {
   return db.transaction(async (tx) => {
+    const [target] = await tx
+      .select({
+        id: convocatorias.id,
+        title: convocatorias.title,
+        startDate: convocatorias.startDate,
+        endDate: convocatorias.endDate,
+        status: convocatorias.status,
+        deletedAt: convocatorias.deletedAt,
+      })
+      .from(convocatorias)
+      .where(eq(convocatorias.id, convocatoriaId))
+      .limit(1);
+
+    if (!target || target.deletedAt) {
+      throw new AttendanceError("NOT_FOUND", "La convocatoria no existe o fue eliminada.");
+    }
+
+    if (target.status === "closed") {
+      throw new AttendanceError("CLOSED", "Esta convocatoria ya fue cerrada por RR.HH.");
+    }
+
     const [existing] = await tx
       .select({ id: convocatoriaConfirmations.id })
       .from(convocatoriaConfirmations)
@@ -284,6 +371,41 @@ export async function confirmWorkerAttendance(convocatoriaId: string, workerId: 
       throw new AttendanceError(
         "ALREADY_CONFIRMED",
         "Ya confirmaste tu asistencia a esta convocatoria."
+      );
+    }
+
+    // Regla semanal: impedir doble confirmación en convocatorias que se cruzan en la misma semana (7 días)
+    const targetEnd = getEffectiveEndDate(target.startDate, target.endDate);
+    const otherConfirmed = await tx
+      .select({
+        title: convocatorias.title,
+        startDate: convocatorias.startDate,
+        endDate: convocatorias.endDate,
+      })
+      .from(convocatoriaConfirmations)
+      .innerJoin(convocatorias, eq(convocatorias.id, convocatoriaConfirmations.convocatoriaId))
+      .where(
+        and(
+          eq(convocatoriaConfirmations.workerId, workerId),
+          ne(convocatorias.id, convocatoriaId),
+          isNull(convocatorias.deletedAt),
+          sql`${convocatorias.status} <> 'closed'`
+        )
+      );
+
+    const conflict = otherConfirmed.find((row) =>
+      rangesOverlap(
+        target.startDate,
+        targetEnd,
+        row.startDate,
+        getEffectiveEndDate(row.startDate, row.endDate)
+      )
+    );
+
+    if (conflict) {
+      throw new AttendanceError(
+        "WEEKLY_CONFLICT",
+        `Ya confirmaste asistencia esta semana en "${conflict.title}". Comparte esta vacante con un amigo.`
       );
     }
 
@@ -311,23 +433,6 @@ export async function confirmWorkerAttendance(convocatoriaId: string, workerId: 
       });
 
     if (!updated) {
-      const [current] = await tx
-        .select({
-          status: convocatorias.status,
-          confirmedCount: convocatorias.confirmedCount,
-          maxCapacity: convocatorias.maxCapacity,
-          deletedAt: convocatorias.deletedAt,
-        })
-        .from(convocatorias)
-        .where(eq(convocatorias.id, convocatoriaId))
-        .limit(1);
-
-      if (!current || current.deletedAt) {
-        throw new AttendanceError("NOT_FOUND", "La convocatoria no existe o fue eliminada.");
-      }
-      if (current.status === "closed") {
-        throw new AttendanceError("CLOSED", "Esta convocatoria ya fue cerrada por RR.HH.");
-      }
       throw new AttendanceError("FULL", "El aforo máximo de esta convocatoria ya se completó.");
     }
 

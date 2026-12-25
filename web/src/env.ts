@@ -9,6 +9,7 @@ const envSchema = z.object({
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(20, "SUPABASE_SERVICE_ROLE_KEY debe ser válida"),
   SUPABASE_STORAGE_BUCKET: z.string().min(1).default("flyers"),
   EXPO_ACCESS_TOKEN: z.string().optional(),
+  NEXT_PUBLIC_APK_DOWNLOAD_URL: z.string().url().optional(),
 });
 
 function validateEnv() {

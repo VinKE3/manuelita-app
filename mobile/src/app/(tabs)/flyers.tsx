@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  AppState,
   Modal,
   Pressable,
   RefreshControl,
@@ -11,10 +12,14 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useFocusEffect } from "expo-router";
 import { Image } from "expo-image";
+import * as Notifications from "expo-notifications";
 import { X } from "lucide-react-native";
 import { ApiError, apiFetch } from "@/lib/api";
 import type { MobileFeedResponse, MobileFlyer } from "@/types/mobile-api";
+
+const AUTO_REFRESH_MS = 15000;
 
 export default function FlyersScreen() {
   const [flyers, setFlyers] = useState<MobileFlyer[]>([]);
@@ -22,34 +27,59 @@ export default function FlyersScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [preview, setPreview] = useState<MobileFlyer | null>(null);
 
-  const loadFlyers = useCallback(async (isRefresh = false) => {
+  const loadFlyers = useCallback(async (isRefresh = false, silent = false) => {
     try {
-      if (isRefresh) setRefreshing(true);
+      if (isRefresh && !silent) setRefreshing(true);
       const data = await apiFetch<MobileFeedResponse>("/api/mobile/feed");
       setFlyers(data.flyers);
     } catch (err: unknown) {
-      const msg = err instanceof ApiError ? err.message : "No se pudieron cargar los flyers.";
-      Alert.alert("Error", msg);
+      if (!silent) {
+        const msg = err instanceof ApiError ? err.message : "No se pudieron cargar los flyers.";
+        Alert.alert("Error", msg);
+      }
     } finally {
       setLoading(false);
-      setRefreshing(false);
+      if (!silent) setRefreshing(false);
     }
   }, []);
 
+  useFocusEffect(
+    useCallback(() => {
+      void loadFlyers(false, true);
+      const timer = setInterval(() => {
+        void loadFlyers(false, true);
+      }, AUTO_REFRESH_MS);
+      return () => clearInterval(timer);
+    }, [loadFlyers])
+  );
+
   useEffect(() => {
-    void loadFlyers(false);
+    const appStateSub = AppState.addEventListener("change", (nextState) => {
+      if (nextState === "active") {
+        void loadFlyers(false, true);
+      }
+    });
+    const pushSub = Notifications.addNotificationReceivedListener(() => {
+      void loadFlyers(false, true);
+    });
+    return () => {
+      appStateSub.remove();
+      pushSub.remove();
+    };
   }, [loadFlyers]);
 
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Flyers y Comunicados</Text>
-        <Text style={styles.headerSubtitle}>Toca cualquier afiche para verlo en pantalla completa</Text>
+        <Text style={styles.headerSubtitle}>
+          Toca cualquier afiche para verlo en pantalla completa
+        </Text>
       </View>
 
       {loading ? (
         <View style={styles.center}>
-          <ActivityIndicator size="large" color="#22c55e" />
+          <ActivityIndicator size="large" color="#2e7d32" />
         </View>
       ) : (
         <ScrollView
@@ -57,8 +87,9 @@ export default function FlyersScreen() {
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
-              onRefresh={() => loadFlyers(true)}
-              tintColor="#22c55e"
+              onRefresh={() => loadFlyers(true, false)}
+              tintColor="#2e7d32"
+              colors={["#2e7d32"]}
             />
           }
         >
@@ -70,11 +101,7 @@ export default function FlyersScreen() {
             </View>
           ) : (
             flyers.map((flyer) => (
-              <Pressable
-                key={flyer.id}
-                onPress={() => setPreview(flyer)}
-                style={styles.card}
-              >
+              <Pressable key={flyer.id} onPress={() => setPreview(flyer)} style={styles.card}>
                 <Image
                   source={{ uri: flyer.imageUrl }}
                   style={styles.image}
@@ -121,7 +148,7 @@ export default function FlyersScreen() {
               {preview?.title}
             </Text>
             <Pressable onPress={() => setPreview(null)} style={styles.modalClose}>
-              <X size={22} color="#fafafa" />
+              <X size={24} color="#0f172a" />
             </Pressable>
           </View>
           {preview ? (
@@ -139,57 +166,62 @@ export default function FlyersScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#09090b" },
+  container: { flex: 1, backgroundColor: "#f8fafc" },
   header: {
     paddingHorizontal: 16,
-    paddingVertical: 14,
+    paddingVertical: 16,
     borderBottomWidth: 1,
-    borderBottomColor: "#27272a",
-    backgroundColor: "#111113",
+    borderBottomColor: "#e2e8f0",
+    backgroundColor: "#ffffff",
   },
-  headerTitle: { color: "#fafafa", fontSize: 18, fontWeight: "700" },
-  headerSubtitle: { color: "#a1a1aa", fontSize: 12, marginTop: 2 },
+  headerTitle: { color: "#0f172a", fontSize: 20, fontWeight: "700" },
+  headerSubtitle: { color: "#475569", fontSize: 14, marginTop: 3 },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
-  scrollContent: { padding: 16, gap: 16, paddingBottom: 36 },
+  scrollContent: { padding: 16, gap: 16, paddingBottom: 38 },
   emptyCard: {
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: "#27272a",
-    borderStyle: "dashed",
-    padding: 24,
-    backgroundColor: "#18181b",
-  },
-  emptyText: { color: "#a1a1aa", fontSize: 13, textAlign: "center", lineHeight: 20 },
-  card: {
     borderRadius: 16,
-    borderWidth: 1,
-    borderColor: "#27272a",
-    backgroundColor: "#18181b",
-    overflow: "hidden",
+    borderWidth: 1.5,
+    borderColor: "#cbd5e1",
+    borderStyle: "dashed",
+    padding: 26,
+    backgroundColor: "#ffffff",
   },
-  image: { width: "100%", height: 220, backgroundColor: "#27272a" },
-  cardBody: { padding: 14, gap: 6 },
-  title: { color: "#fafafa", fontSize: 16, fontWeight: "700" },
-  description: { color: "#d4d4d8", fontSize: 13, lineHeight: 19 },
+  emptyText: { color: "#475569", fontSize: 15, textAlign: "center", lineHeight: 22 },
+  card: {
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+    backgroundColor: "#ffffff",
+    overflow: "hidden",
+    shadowColor: "#0f172a",
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
+  },
+  image: { width: "100%", height: 230, backgroundColor: "#e2e8f0" },
+  cardBody: { padding: 16, gap: 8 },
+  title: { color: "#0f172a", fontSize: 18, fontWeight: "700" },
+  description: { color: "#334155", fontSize: 15, lineHeight: 21 },
   footer: {
-    marginTop: 6,
+    marginTop: 4,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     gap: 8,
   },
-  dateText: { color: "#71717a", fontSize: 11, fontFamily: "monospace" },
+  dateText: { color: "#64748b", fontSize: 13, fontFamily: "monospace" },
   linkBadge: {
     maxWidth: "65%",
-    backgroundColor: "#14532d66",
+    backgroundColor: "#e8f5e9",
     borderRadius: 99,
     paddingHorizontal: 10,
-    paddingVertical: 3,
+    paddingVertical: 4,
   },
-  linkBadgeText: { color: "#4ade80", fontSize: 11, fontWeight: "600" },
+  linkBadgeText: { color: "#1b5e20", fontSize: 12, fontWeight: "700" },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.95)",
+    backgroundColor: "#ffffff",
     justifyContent: "center",
     padding: 16,
   },
@@ -204,12 +236,12 @@ const styles = StyleSheet.create({
     zIndex: 10,
     gap: 12,
   },
-  modalTitle: { color: "#fafafa", fontSize: 16, fontWeight: "700", flex: 1 },
+  modalTitle: { color: "#0f172a", fontSize: 17, fontWeight: "700", flex: 1 },
   modalClose: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: "#27272a",
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "#f1f5f9",
     alignItems: "center",
     justifyContent: "center",
   },

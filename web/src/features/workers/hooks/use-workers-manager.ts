@@ -16,6 +16,7 @@ export type WorkerFormState = {
   dni: string;
   fullName: string;
   phone: string;
+  labor: string;
   cropsText: string;
   notes: string;
   isActive: boolean;
@@ -25,6 +26,7 @@ const EMPTY_FORM: WorkerFormState = {
   dni: "",
   fullName: "",
   phone: "",
+  labor: "Cosecha",
   cropsText: "",
   notes: "",
   isActive: true,
@@ -33,7 +35,9 @@ const EMPTY_FORM: WorkerFormState = {
 export function useWorkersManager(initialWorkers: WorkerListItem[]) {
   const router = useRouter();
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("all");
+  const [statusFilter, setStatusFilter] = useState<
+    "all" | "active" | "inactive" | "self_registered"
+  >("all");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [form, setForm] = useState<WorkerFormState>(EMPTY_FORM);
   const [isPending, startTransition] = useTransition();
@@ -43,10 +47,12 @@ export function useWorkersManager(initialWorkers: WorkerListItem[]) {
     return initialWorkers.filter((worker) => {
       if (statusFilter === "active" && !worker.isActive) return false;
       if (statusFilter === "inactive" && worker.isActive) return false;
+      if (statusFilter === "self_registered" && worker.source !== "self_registered") return false;
       if (!q) return true;
       return (
         worker.dni.toLowerCase().includes(q) ||
         worker.fullName.toLowerCase().includes(q) ||
+        (worker.labor ?? "").toLowerCase().includes(q) ||
         worker.crops.some((c) => c.toLowerCase().includes(q))
       );
     });
@@ -63,6 +69,7 @@ export function useWorkersManager(initialWorkers: WorkerListItem[]) {
       dni: worker.dni,
       fullName: worker.fullName,
       phone: worker.phone ?? "",
+      labor: worker.labor ?? "",
       cropsText: worker.crops.join(", "),
       notes: worker.notes ?? "",
       isActive: worker.isActive,
@@ -81,6 +88,7 @@ export function useWorkersManager(initialWorkers: WorkerListItem[]) {
       dni: form.dni.trim(),
       fullName: form.fullName.trim(),
       phone: form.phone.trim() || null,
+      labor: form.labor.trim() || null,
       crops,
       notes: form.notes.trim() || null,
       isActive: form.isActive,

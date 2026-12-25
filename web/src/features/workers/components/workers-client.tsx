@@ -5,6 +5,7 @@ import {
   Pencil,
   Plus,
   Search,
+  Sparkles,
   Trash2,
   UserCheck,
   UserX,
@@ -29,6 +30,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
+import { WORKER_LABORS } from "../schemas/worker.schema";
 import type { WorkerListItem, WorkerStats } from "../services/worker.service";
 import { useWorkersManager } from "../hooks/use-workers-manager";
 
@@ -64,8 +66,7 @@ export function WorkersClient({ initialWorkers, stats }: WorkersClientProps) {
             Padrón de trabajadores
           </h1>
           <p className="text-sm text-muted-foreground">
-            Gestiona los DNIs autorizados para ingresar a la app móvil Android y recibir
-            convocatorias.
+            Gestiona el padrón de RR.HH. y los nuevos registros que llegan desde la app móvil.
           </p>
         </div>
 
@@ -76,8 +77,8 @@ export function WorkersClient({ initialWorkers, stats }: WorkersClientProps) {
       </div>
 
       {/* Bento strip asimétrico */}
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
-        <div className="md:col-span-5 rounded-xl border border-border bg-card p-4 flex items-center justify-between">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12">
+        <div className="lg:col-span-4 rounded-xl border border-border bg-card p-4 flex items-center justify-between">
           <div>
             <p className="text-xs font-medium text-muted-foreground">Total en padrón</p>
             <p className="mt-1 font-mono text-3xl font-semibold tracking-tight text-foreground">
@@ -85,25 +86,35 @@ export function WorkersClient({ initialWorkers, stats }: WorkersClientProps) {
             </p>
           </div>
           <Badge variant="outline" className="font-mono text-xs">
-            BD en vivo
+            Supabase en vivo
           </Badge>
         </div>
 
-        <div className="md:col-span-4 rounded-xl border border-border bg-card p-4">
+        <div className="lg:col-span-3 rounded-xl border border-border bg-card p-4">
           <p className="text-xs font-medium text-muted-foreground">Habilitados (Login DNI)</p>
           <p className="mt-1 font-mono text-3xl font-semibold tracking-tight text-success">
             {stats.active}
           </p>
         </div>
 
-        <div className="md:col-span-3 rounded-xl border border-border bg-card p-4 flex items-start justify-between">
+        <div className="lg:col-span-3 rounded-xl border border-border bg-card p-4 flex items-start justify-between">
           <div>
-            <p className="text-xs font-medium text-muted-foreground">Con Push Android</p>
+            <p className="text-xs font-medium text-muted-foreground">Auto-registrados (App)</p>
+            <p className="mt-1 font-mono text-3xl font-semibold tracking-tight text-warning">
+              {stats.selfRegistered}
+            </p>
+          </div>
+          <Sparkles className="size-4 text-warning mt-1" />
+        </div>
+
+        <div className="lg:col-span-2 rounded-xl border border-border bg-card p-4 flex items-start justify-between">
+          <div>
+            <p className="text-xs font-medium text-muted-foreground">Con Push</p>
             <p className="mt-1 font-mono text-3xl font-semibold tracking-tight text-foreground">
               {stats.withPush}
             </p>
           </div>
-          <BellRing className="size-4 text-warning mt-1" />
+          <BellRing className="size-4 text-success mt-1" />
         </div>
       </div>
 
@@ -114,16 +125,17 @@ export function WorkersClient({ initialWorkers, stats }: WorkersClientProps) {
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar por DNI, nombre o cultivo..."
-            className="pl-8"
+            placeholder="Buscar por DNI, nombre, labor o cultivo..."
+            className="pl-8 bg-card"
           />
         </div>
 
-        <div className="flex items-center gap-1 rounded-lg border border-border bg-card p-1 w-fit">
+        <div className="flex flex-wrap items-center gap-1 rounded-lg border border-border bg-card p-1 w-fit">
           {(
             [
               { value: "all", label: "Todos" },
               { value: "active", label: "Activos" },
+              { value: "self_registered", label: "Nuevos (App)" },
               { value: "inactive", label: "Inactivos" },
             ] as const
           ).map((option) => (
@@ -133,7 +145,7 @@ export function WorkersClient({ initialWorkers, stats }: WorkersClientProps) {
               onClick={() => setStatusFilter(option.value)}
               className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                 statusFilter === option.value
-                  ? "bg-muted text-foreground"
+                  ? "bg-primary text-primary-foreground"
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
@@ -147,10 +159,11 @@ export function WorkersClient({ initialWorkers, stats }: WorkersClientProps) {
       <div className="rounded-xl border border-border bg-card overflow-hidden">
         <Table>
           <TableHeader>
-            <TableRow className="border-border hover:bg-transparent">
+            <TableRow className="border-border bg-muted/40 hover:bg-muted/40">
               <TableHead className="w-28">DNI</TableHead>
               <TableHead>Trabajador</TableHead>
-              <TableHead>Cultivos previos</TableHead>
+              <TableHead>Labor</TableHead>
+              <TableHead>Origen</TableHead>
               <TableHead>Teléfono</TableHead>
               <TableHead className="text-center">App / Push</TableHead>
               <TableHead>Estado</TableHead>
@@ -160,47 +173,64 @@ export function WorkersClient({ initialWorkers, stats }: WorkersClientProps) {
           <TableBody>
             {filteredWorkers.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={7} className="h-28 text-center text-muted-foreground">
+                <TableCell colSpan={8} className="h-28 text-center text-muted-foreground">
                   {initialWorkers.length === 0
-                    ? "Aún no hay trabajadores registrados. Crea el primero para probar el login por DNI en el APK."
+                    ? "Aún no hay trabajadores registrados. Crea el primero o espera registros desde la app móvil."
                     : "No se encontraron trabajadores con ese filtro."}
                 </TableCell>
               </TableRow>
             ) : (
               filteredWorkers.map((worker) => (
                 <TableRow key={worker.id} className="border-border">
-                  <TableCell className="font-mono font-medium text-foreground">
+                  <TableCell className="font-mono font-semibold text-foreground">
                     {worker.dni}
                   </TableCell>
                   <TableCell>
                     <div className="font-medium text-foreground">{worker.fullName}</div>
-                    {worker.notes ? (
-                      <div className="text-xs text-muted-foreground truncate max-w-xs">
-                        {worker.notes}
+                    {worker.crops.length > 0 ? (
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        {worker.crops.map((crop) => (
+                          <span
+                            key={crop}
+                            className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
+                          >
+                            {crop}
+                          </span>
+                        ))}
                       </div>
                     ) : null}
                   </TableCell>
                   <TableCell>
-                    <div className="flex flex-wrap gap-1">
-                      {worker.crops.length > 0 ? (
-                        worker.crops.map((crop) => (
-                          <Badge key={crop} variant="secondary" className="text-[11px]">
-                            {crop}
-                          </Badge>
-                        ))
-                      ) : (
-                        <span className="text-xs text-muted-foreground">—</span>
-                      )}
-                    </div>
+                    {worker.labor ? (
+                      <Badge variant="secondary" className="text-xs font-medium">
+                        {worker.labor}
+                      </Badge>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">—</span>
+                    )}
                   </TableCell>
-                  <TableCell className="font-mono text-xs text-muted-foreground">
+                  <TableCell>
+                    {worker.source === "self_registered" ? (
+                      <Badge
+                        variant="outline"
+                        className="border-warning/50 bg-warning/10 text-warning text-[11px]"
+                      >
+                        Auto-registro
+                      </Badge>
+                    ) : (
+                      <Badge variant="outline" className="text-[11px] text-muted-foreground">
+                        Padrón RR.HH.
+                      </Badge>
+                    )}
+                  </TableCell>
+                  <TableCell className="font-mono text-xs text-foreground">
                     {worker.phone || "—"}
                   </TableCell>
                   <TableCell className="text-center">
                     {worker.pushDevicesCount > 0 ? (
                       <Badge
                         variant="outline"
-                        className="border-success/40 text-success font-mono text-[11px]"
+                        className="border-success/40 bg-success/10 text-success font-mono text-[11px]"
                       >
                         <BellRing className="size-3" />
                         {worker.pushDevicesCount}
@@ -211,7 +241,10 @@ export function WorkersClient({ initialWorkers, stats }: WorkersClientProps) {
                   </TableCell>
                   <TableCell>
                     {worker.isActive ? (
-                      <Badge variant="outline" className="border-success/40 text-success">
+                      <Badge
+                        variant="outline"
+                        className="border-success/40 bg-success/10 text-success"
+                      >
                         Activo
                       </Badge>
                     ) : (
@@ -292,7 +325,7 @@ export function WorkersClient({ initialWorkers, stats }: WorkersClientProps) {
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-medium text-foreground">Teléfono (opcional)</label>
+                <label className="text-xs font-medium text-foreground">Teléfono / WhatsApp</label>
                 <Input
                   value={form.phone}
                   onChange={(e) => setForm((prev) => ({ ...prev, phone: e.target.value }))}
@@ -312,15 +345,33 @@ export function WorkersClient({ initialWorkers, stats }: WorkersClientProps) {
               />
             </div>
 
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-foreground">
-                Cultivos previos (separados por coma)
-              </label>
-              <Input
-                value={form.cropsText}
-                onChange={(e) => setForm((prev) => ({ ...prev, cropsText: e.target.value }))}
-                placeholder="Uva, Arándano, Espárrago"
-              />
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-foreground">Labor principal</label>
+                <select
+                  value={form.labor}
+                  onChange={(e) => setForm((prev) => ({ ...prev, labor: e.target.value }))}
+                  className="flex h-8 w-full rounded-lg border border-input bg-background px-2.5 text-sm text-foreground outline-none"
+                >
+                  <option value="">Sin especificar</option>
+                  {WORKER_LABORS.map((labor) => (
+                    <option key={labor} value={labor}>
+                      {labor}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-foreground">
+                  Cultivos (coma)
+                </label>
+                <Input
+                  value={form.cropsText}
+                  onChange={(e) => setForm((prev) => ({ ...prev, cropsText: e.target.value }))}
+                  placeholder="Uva, Arándano"
+                />
+              </div>
             </div>
 
             <div className="space-y-1">

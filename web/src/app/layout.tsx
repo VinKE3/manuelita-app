@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Plataforma Web Modular — Manuelita",
+  title: "Manuelita RR.HH. — Convocatorias y Flyers",
   description: "Panel de convocatorias, flyers y padrón de trabajadores del fundo en Ica",
 };
 
@@ -24,10 +24,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="es" className={`dark ${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
-      <body className="min-h-full flex flex-col">
+    <html lang="es" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
+      <body className="min-h-full flex flex-col bg-background text-foreground">
         {children}
-        <Toaster position="top-right" richColors />
+        <Toaster position="top-right" richColors theme="light" />
       </body>
     </html>
   );
