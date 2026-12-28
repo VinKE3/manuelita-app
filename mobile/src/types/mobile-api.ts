@@ -55,3 +55,10 @@ export type ConfirmAttendanceResponse = {
   spotsRemaining: number;
   status: "open" | "full" | "closed";
 };
+
+export type MobileVersionResponse = {
+  latestNativeVersion: string;
+  minNativeVersion: string;
+  apkDownloadUrl: string;
+  message: string | null;
+};

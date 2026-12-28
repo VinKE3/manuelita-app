@@ -10,6 +10,9 @@ const envSchema = z.object({
   SUPABASE_STORAGE_BUCKET: z.string().min(1).default("flyers"),
   EXPO_ACCESS_TOKEN: z.string().optional(),
   NEXT_PUBLIC_APK_DOWNLOAD_URL: z.string().url().optional(),
+  MOBILE_LATEST_NATIVE_VERSION: z.string().min(1).default("1.0.0"),
+  MOBILE_MIN_NATIVE_VERSION: z.string().min(1).default("1.0.0"),
+  MOBILE_UPDATE_MESSAGE: z.string().optional(),
 });
 
 function validateEnv() {
