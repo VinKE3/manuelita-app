@@ -3,8 +3,14 @@
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import {
+  downloadWorkersTemplateXlsx,
+  parseWorkersSpreadsheet,
+  type ParsedWorkersSpreadsheet,
+} from "@/lib/excel-helpers";
 import type { WorkerListItem } from "../services/worker.service";
 import {
+  bulkImportWorkersAction,
   createWorkerAction,
   deleteWorkerAction,
   toggleWorkerStatusAction,
@@ -17,6 +23,7 @@ export type WorkerFormState = {
   fullName: string;
   phone: string;
   labor: string;
+  referredByDni: string;
   cropsText: string;
   notes: string;
   isActive: boolean;
@@ -27,6 +34,7 @@ const EMPTY_FORM: WorkerFormState = {
   fullName: "",
   phone: "",
   labor: "Cosecha",
+  referredByDni: "",
   cropsText: "",
   notes: "",
   isActive: true,
@@ -42,6 +50,12 @@ export function useWorkersManager(initialWorkers: WorkerListItem[]) {
   const [form, setForm] = useState<WorkerFormState>(EMPTY_FORM);
   const [isPending, startTransition] = useTransition();
 
+  // Importación masiva desde Excel
+  const [importOpen, setImportOpen] = useState(false);
+  const [importFileName, setImportFileName] = useState("");
+  const [parsedImport, setParsedImport] = useState<ParsedWorkersSpreadsheet | null>(null);
+  const [parsingFile, setParsingFile] = useState(false);
+
   const filteredWorkers = useMemo(() => {
     const q = search.trim().toLowerCase();
     return initialWorkers.filter((worker) => {
@@ -53,6 +67,8 @@ export function useWorkersManager(initialWorkers: WorkerListItem[]) {
         worker.dni.toLowerCase().includes(q) ||
         worker.fullName.toLowerCase().includes(q) ||
         (worker.labor ?? "").toLowerCase().includes(q) ||
+        (worker.referredByName ?? "").toLowerCase().includes(q) ||
+        (worker.referredByDni ?? "").toLowerCase().includes(q) ||
         worker.crops.some((c) => c.toLowerCase().includes(q))
       );
     });
@@ -70,11 +86,59 @@ export function useWorkersManager(initialWorkers: WorkerListItem[]) {
       fullName: worker.fullName,
       phone: worker.phone ?? "",
       labor: worker.labor ?? "",
+      referredByDni: worker.referredByDni ?? "",
       cropsText: worker.crops.join(", "),
       notes: worker.notes ?? "",
       isActive: worker.isActive,
     });
     setDialogOpen(true);
+  }
+
+  function openImportDialog() {
+    setImportFileName("");
+    setParsedImport(null);
+    setImportOpen(true);
+  }
+
+  async function handleSelectImportFile(file: File | null) {
+    if (!file) {
+      setImportFileName("");
+      setParsedImport(null);
+      return;
+    }
+
+    try {
+      setParsingFile(true);
+      setImportFileName(file.name);
+      const parsed = await parseWorkersSpreadsheet(file);
+      setParsedImport(parsed);
+      if (parsed.validRows.length === 0) {
+        toast.error("No se encontraron filas válidas con DNI de 8 dígitos.");
+      }
+    } catch (err) {
+      console.error(err);
+      toast.error("No se pudo leer el archivo. Usa .xlsx, .xls o .csv.");
+      setParsedImport(null);
+    } finally {
+      setParsingFile(false);
+    }
+  }
+
+  function confirmBulkImport() {
+    if (!parsedImport || parsedImport.validRows.length === 0) return;
+    startTransition(async () => {
+      const res = await bulkImportWorkersAction({ rows: parsedImport.validRows });
+      if (!res.success) {
+        toast.error(res.error);
+        return;
+      }
+      toast.success(
+        `Importación lista: ${res.data.inserted} nuevos y ${res.data.updated} actualizados.`
+      );
+      setImportOpen(false);
+      setParsedImport(null);
+      router.refresh();
+    });
   }
 
   function submitForm(e: React.FormEvent<HTMLFormElement>) {
@@ -89,6 +153,7 @@ export function useWorkersManager(initialWorkers: WorkerListItem[]) {
       fullName: form.fullName.trim(),
       phone: form.phone.trim() || null,
       labor: form.labor.trim() || null,
+      referredByDni: form.referredByDni.trim() || null,
       crops,
       notes: form.notes.trim() || null,
       isActive: form.isActive,
@@ -158,5 +223,14 @@ export function useWorkersManager(initialWorkers: WorkerListItem[]) {
     submitForm,
     toggleStatus,
     removeWorker,
+    importOpen,
+    setImportOpen,
+    importFileName,
+    parsedImport,
+    parsingFile,
+    openImportDialog,
+    handleSelectImportFile,
+    confirmBulkImport,
+    downloadTemplate: downloadWorkersTemplateXlsx,
   };
 }

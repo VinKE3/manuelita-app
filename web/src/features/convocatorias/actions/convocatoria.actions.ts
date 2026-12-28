@@ -64,7 +64,9 @@ export async function sendConvocatoriaPushAction(rawData: unknown) {
     schema: sendConvocatoriaPushSchema,
     requiredRole: "admin",
     action: async (data) => {
-      return broadcastConvocatoriaPush(data.id, data.targetCropOnly);
+      const res = await broadcastConvocatoriaPush(data.id, data.targetCropOnly);
+      revalidatePath("/dashboard/convocatorias");
+      return res;
     },
   });
   return runner(rawData);

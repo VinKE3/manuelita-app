@@ -9,6 +9,7 @@ export const workers = pgTable("workers", {
   phone: varchar("phone", { length: 20 }),
   labor: varchar("labor", { length: 60 }),
   source: varchar("source", { length: 30 }).default("admin").notNull(),
+  referredByDni: varchar("referred_by_dni", { length: 8 }),
   crops: text("crops")
     .array()
     .default(sql`'{}'::text[]`)

@@ -3,12 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { guardedAction } from "@/lib/security/action-guard";
 import {
+  bulkImportWorkersSchema,
   createWorkerSchema,
   deleteWorkerSchema,
   toggleWorkerStatusSchema,
   updateWorkerSchema,
 } from "../schemas/worker.schema";
 import {
+  bulkImportWorkers,
   createWorker,
   softDeleteWorker,
   toggleWorkerStatus,
@@ -23,6 +25,19 @@ export async function createWorkerAction(rawData: unknown) {
       const created = await createWorker(data);
       revalidatePath("/dashboard/trabajadores");
       return created;
+    },
+  });
+  return runner(rawData);
+}
+
+export async function bulkImportWorkersAction(rawData: unknown) {
+  const runner = await guardedAction({
+    schema: bulkImportWorkersSchema,
+    requiredRole: "admin",
+    action: async (data) => {
+      const result = await bulkImportWorkers(data.rows);
+      revalidatePath("/dashboard/trabajadores");
+      return result;
     },
   });
   return runner(rawData);

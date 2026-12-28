@@ -4,8 +4,10 @@ import Image from "next/image";
 import {
   Bell,
   Calendar,
+  Copy,
   Eye,
   EyeOff,
+  FileSpreadsheet,
   ImagePlus,
   Lock,
   LockOpen,
@@ -206,6 +208,20 @@ export function ConvocatoriasFlyersClient({ initialConvocatorias, initialFlyers 
                       </div>
                     </div>
 
+                    {conv.lastPushSentAt ? (
+                      <div className="flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
+                        <Bell className="size-3 text-warning shrink-0" />
+                        Último push:{" "}
+                        {new Date(conv.lastPushSentAt).toLocaleString("es-PE", {
+                          day: "2-digit",
+                          month: "short",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}{" "}
+                        • {conv.lastPushSentCount} disp.
+                      </div>
+                    ) : null}
+
                     <div className="mt-auto pt-3 border-t border-border flex flex-wrap items-center justify-between gap-2">
                       <Button
                         variant="outline"
@@ -301,6 +317,19 @@ export function ConvocatoriasFlyersClient({ initialConvocatorias, initialFlyers 
                   <Badge variant="secondary" className="w-fit text-[10px]">
                     Vinculado: {flyer.convocatoriaTitle}
                   </Badge>
+                ) : null}
+                {flyer.lastPushSentAt ? (
+                  <div className="flex items-center gap-1 font-mono text-[10.5px] text-muted-foreground">
+                    <Bell className="size-3 text-warning shrink-0" />
+                    Push:{" "}
+                    {new Date(flyer.lastPushSentAt).toLocaleString("es-PE", {
+                      day: "2-digit",
+                      month: "short",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}{" "}
+                    • {flyer.lastPushSentCount} disp.
+                  </div>
                 ) : null}
 
                 <div className="mt-auto pt-3 border-t border-border flex items-center justify-between gap-1">
@@ -650,10 +679,10 @@ export function ConvocatoriasFlyersClient({ initialConvocatorias, initialFlyers 
 
       {/* Modal: Trabajadores confirmados */}
       <Dialog open={state.confirmationsOpen} onOpenChange={state.setConfirmationsOpen}>
-        <DialogContent className="sm:max-w-xl max-h-[85vh] overflow-y-auto border-border bg-card">
+        <DialogContent className="sm:max-w-2xl max-h-[85vh] overflow-y-auto border-border bg-card">
           <DialogHeader>
             <DialogTitle>Asistencia confirmada</DialogTitle>
-            <DialogDescription>{state.selectedConvTitle}</DialogDescription>
+            <DialogDescription>{state.selectedConv?.title}</DialogDescription>
           </DialogHeader>
 
           {state.loadingConfirmations ? (
@@ -665,36 +694,73 @@ export function ConvocatoriasFlyersClient({ initialConvocatorias, initialFlyers 
               Aún nadie ha confirmado asistencia desde la app móvil.
             </p>
           ) : (
-            <div className="rounded-lg border border-border overflow-hidden">
-              <Table>
-                <TableHeader>
-                  <TableRow className="border-border">
-                    <TableHead>DNI</TableHead>
-                    <TableHead>Nombre</TableHead>
-                    <TableHead>Teléfono</TableHead>
-                    <TableHead className="text-right">Hora</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {state.confirmations.map((item) => (
-                    <TableRow key={item.id} className="border-border">
-                      <TableCell className="font-mono text-xs">{item.dni}</TableCell>
-                      <TableCell className="text-xs font-medium">{item.fullName}</TableCell>
-                      <TableCell className="font-mono text-xs text-muted-foreground">
-                        {item.phone || "—"}
-                      </TableCell>
-                      <TableCell className="text-right font-mono text-[11px] text-muted-foreground">
-                        {new Date(item.confirmedAt).toLocaleString("es-PE", {
-                          day: "2-digit",
-                          month: "short",
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
-                      </TableCell>
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Badge
+                  variant="outline"
+                  className="border-success/40 bg-success/10 text-success font-mono text-xs"
+                >
+                  {state.confirmations.length} / {state.selectedConv?.maxCapacity ?? "—"} confirmados
+                </Badge>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void state.copyConfirmationsWhatsApp()}
+                  >
+                    <Copy className="size-3.5" />
+                    Copiar para WhatsApp
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={state.exportConfirmationsExcel}
+                  >
+                    <FileSpreadsheet className="size-3.5" />
+                    Descargar Excel (.xlsx)
+                  </Button>
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-border overflow-hidden">
+                <Table>
+                  <TableHeader>
+                    <TableRow className="border-border bg-muted/40">
+                      <TableHead>DNI</TableHead>
+                      <TableHead>Nombre</TableHead>
+                      <TableHead>Labor</TableHead>
+                      <TableHead>Teléfono</TableHead>
+                      <TableHead className="text-right">Hora</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                  </TableHeader>
+                  <TableBody>
+                    {state.confirmations.map((item) => (
+                      <TableRow key={item.id} className="border-border">
+                        <TableCell className="font-mono text-xs font-semibold">
+                          {item.dni}
+                        </TableCell>
+                        <TableCell className="text-xs font-medium">{item.fullName}</TableCell>
+                        <TableCell className="text-xs text-muted-foreground">
+                          {item.labor || "—"}
+                        </TableCell>
+                        <TableCell className="font-mono text-xs text-muted-foreground">
+                          {item.phone || "—"}
+                        </TableCell>
+                        <TableCell className="text-right font-mono text-[11px] text-muted-foreground">
+                          {new Date(item.confirmedAt).toLocaleString("es-PE", {
+                            day: "2-digit",
+                            month: "short",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
             </div>
           )}
 

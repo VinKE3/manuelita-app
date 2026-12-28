@@ -75,7 +75,9 @@ export async function sendFlyerPushAction(rawData: unknown) {
     schema: flyerIdSchema,
     requiredRole: "admin",
     action: async (data) => {
-      return broadcastFlyerPush(data.id);
+      const res = await broadcastFlyerPush(data.id);
+      revalidatePath("/dashboard/convocatorias");
+      return res;
     },
   });
   return runner(rawData);

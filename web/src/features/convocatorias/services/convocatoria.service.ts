@@ -38,6 +38,8 @@ export type ConvocatoriaListItem = {
   status: "open" | "full" | "closed";
   flyerImageUrl: string | null;
   flyerStoragePath: string | null;
+  lastPushSentAt: Date | null;
+  lastPushSentCount: number;
   createdAt: Date;
 };
 
@@ -86,6 +88,8 @@ export async function listConvocatorias(): Promise<ConvocatoriaListItem[]> {
       status: convocatorias.status,
       flyerImageUrl: convocatorias.flyerImageUrl,
       flyerStoragePath: convocatorias.flyerStoragePath,
+      lastPushSentAt: convocatorias.lastPushSentAt,
+      lastPushSentCount: convocatorias.lastPushSentCount,
       createdAt: convocatorias.createdAt,
     })
     .from(convocatorias)
@@ -539,6 +543,10 @@ export async function broadcastConvocatoriaPush(convocatoriaId: string, targetCr
     : tokenRows;
 
   if (filteredTokens.length === 0) {
+    await db
+      .update(convocatorias)
+      .set({ lastPushSentAt: new Date(), lastPushSentCount: 0, updatedAt: new Date() })
+      .where(eq(convocatorias.id, conv.id));
     return { sentCount: 0, totalTargets: 0, removedInvalid: 0, errors: [] as string[] };
   }
 
@@ -565,6 +573,15 @@ export async function broadcastConvocatoriaPush(convocatoriaId: string, targetCr
       .delete(workerPushTokens)
       .where(inArray(workerPushTokens.expoPushToken, result.invalidTokens));
   }
+
+  await db
+    .update(convocatorias)
+    .set({
+      lastPushSentAt: new Date(),
+      lastPushSentCount: result.sentCount,
+      updatedAt: new Date(),
+    })
+    .where(eq(convocatorias.id, conv.id));
 
   return {
     sentCount: result.sentCount,

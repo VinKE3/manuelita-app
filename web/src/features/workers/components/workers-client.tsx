@@ -2,11 +2,14 @@
 
 import {
   BellRing,
+  Download,
+  FileSpreadsheet,
   Pencil,
   Plus,
   Search,
   Sparkles,
   Trash2,
+  Upload,
   UserCheck,
   UserX,
 } from "lucide-react";
@@ -56,7 +59,18 @@ export function WorkersClient({ initialWorkers, stats }: WorkersClientProps) {
     submitForm,
     toggleStatus,
     removeWorker,
+    importOpen,
+    setImportOpen,
+    importFileName,
+    parsedImport,
+    parsingFile,
+    openImportDialog,
+    handleSelectImportFile,
+    confirmBulkImport,
+    downloadTemplate,
   } = useWorkersManager(initialWorkers);
+
+  const laborEntries = Object.entries(stats.laborBreakdown).sort((a, b) => b[1] - a[1]);
 
   return (
     <div className="space-y-6">
@@ -66,14 +80,21 @@ export function WorkersClient({ initialWorkers, stats }: WorkersClientProps) {
             Padrón de trabajadores
           </h1>
           <p className="text-sm text-muted-foreground">
-            Gestiona el padrón de RR.HH. y los nuevos registros que llegan desde la app móvil.
+            Gestiona el padrón de RR.HH., importa desde Excel y revisa los nuevos registros que
+            llegan desde la app móvil.
           </p>
         </div>
 
-        <Button onClick={openCreateDialog} size="lg">
-          <Plus className="size-4" />
-          Nuevo trabajador
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" size="lg" onClick={openImportDialog}>
+            <FileSpreadsheet className="size-4 text-success" />
+            Importar Excel
+          </Button>
+          <Button onClick={openCreateDialog} size="lg">
+            <Plus className="size-4" />
+            Nuevo trabajador
+          </Button>
+        </div>
       </div>
 
       {/* Bento strip asimétrico */}
@@ -118,6 +139,23 @@ export function WorkersClient({ initialWorkers, stats }: WorkersClientProps) {
         </div>
       </div>
 
+      {/* Distribución rápida por labor */}
+      {laborEntries.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="font-medium text-muted-foreground">Distribución por labor:</span>
+          {laborEntries.map(([laborName, total]) => (
+            <Badge
+              key={laborName}
+              variant="outline"
+              className="bg-card font-mono text-[11px] gap-1.5"
+            >
+              <span className="font-sans font-medium text-foreground">{laborName}</span>
+              <span className="text-success font-semibold">{total}</span>
+            </Badge>
+          ))}
+        </div>
+      ) : null}
+
       {/* Filtros */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative w-full sm:max-w-sm">
@@ -125,7 +163,7 @@ export function WorkersClient({ initialWorkers, stats }: WorkersClientProps) {
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar por DNI, nombre, labor o cultivo..."
+            placeholder="Buscar por DNI, nombre, labor o referente..."
             className="pl-8 bg-card"
           />
         </div>
@@ -163,7 +201,7 @@ export function WorkersClient({ initialWorkers, stats }: WorkersClientProps) {
               <TableHead className="w-28">DNI</TableHead>
               <TableHead>Trabajador</TableHead>
               <TableHead>Labor</TableHead>
-              <TableHead>Origen</TableHead>
+              <TableHead>Origen / Referido</TableHead>
               <TableHead>Teléfono</TableHead>
               <TableHead className="text-center">App / Push</TableHead>
               <TableHead>Estado</TableHead>
@@ -175,7 +213,7 @@ export function WorkersClient({ initialWorkers, stats }: WorkersClientProps) {
               <TableRow>
                 <TableCell colSpan={8} className="h-28 text-center text-muted-foreground">
                   {initialWorkers.length === 0
-                    ? "Aún no hay trabajadores registrados. Crea el primero o espera registros desde la app móvil."
+                    ? "Aún no hay trabajadores registrados. Crea el primero o importa tu Excel."
                     : "No se encontraron trabajadores con ese filtro."}
                 </TableCell>
               </TableRow>
@@ -210,18 +248,28 @@ export function WorkersClient({ initialWorkers, stats }: WorkersClientProps) {
                     )}
                   </TableCell>
                   <TableCell>
-                    {worker.source === "self_registered" ? (
-                      <Badge
-                        variant="outline"
-                        className="border-warning/50 bg-warning/10 text-warning text-[11px]"
-                      >
-                        Auto-registro
-                      </Badge>
-                    ) : (
-                      <Badge variant="outline" className="text-[11px] text-muted-foreground">
-                        Padrón RR.HH.
-                      </Badge>
-                    )}
+                    <div className="space-y-1">
+                      {worker.source === "self_registered" ? (
+                        <Badge
+                          variant="outline"
+                          className="border-warning/50 bg-warning/10 text-warning text-[11px]"
+                        >
+                          Auto-registro
+                        </Badge>
+                      ) : (
+                        <Badge variant="outline" className="text-[11px] text-muted-foreground">
+                          Padrón RR.HH.
+                        </Badge>
+                      )}
+                      {worker.referredByDni ? (
+                        <div className="text-[11px] text-muted-foreground">
+                          Ref:{" "}
+                          <span className="font-medium text-foreground">
+                            {worker.referredByName ?? worker.referredByDni}
+                          </span>
+                        </div>
+                      ) : null}
+                    </div>
                   </TableCell>
                   <TableCell className="font-mono text-xs text-foreground">
                     {worker.phone || "—"}
@@ -363,15 +411,31 @@ export function WorkersClient({ initialWorkers, stats }: WorkersClientProps) {
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-medium text-foreground">
-                  Cultivos (coma)
-                </label>
+                <label className="text-xs font-medium text-foreground">Cultivos (coma)</label>
                 <Input
                   value={form.cropsText}
                   onChange={(e) => setForm((prev) => ({ ...prev, cropsText: e.target.value }))}
                   placeholder="Uva, Arándano"
                 />
               </div>
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs font-medium text-foreground">
+                Referido por DNI (opcional)
+              </label>
+              <Input
+                value={form.referredByDni}
+                onChange={(e) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    referredByDni: e.target.value.replace(/\D/g, "").slice(0, 8),
+                  }))
+                }
+                placeholder="Ej. 71234567"
+                className="font-mono"
+                maxLength={8}
+              />
             </div>
 
             <div className="space-y-1">
@@ -408,6 +472,134 @@ export function WorkersClient({ initialWorkers, stats }: WorkersClientProps) {
               </Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal importar padrón desde Excel */}
+      <Dialog open={importOpen} onOpenChange={setImportOpen}>
+        <DialogContent className="sm:max-w-xl border-border bg-card">
+          <DialogHeader>
+            <DialogTitle>Importar trabajadores desde Excel / CSV</DialogTitle>
+            <DialogDescription>
+              Carga masiva para cientos o miles de trabajadores. Si un DNI ya existe, actualiza sus
+              datos y lo habilita.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 p-3">
+              <div className="text-xs text-muted-foreground">
+                Columnas esperadas:{" "}
+                <strong className="text-foreground">
+                  DNI, Nombre Completo, Telefono, Labor, Cultivos
+                </strong>
+              </div>
+              <Button type="button" variant="outline" size="sm" onClick={downloadTemplate}>
+                <Download className="size-3.5" />
+                Descargar plantilla
+              </Button>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-foreground">
+                Selecciona tu archivo (.xlsx, .xls o .csv)
+              </label>
+              <Input
+                type="file"
+                accept=".xlsx,.xls,.csv"
+                disabled={parsingFile || isPending}
+                onChange={(e) => void handleSelectImportFile(e.target.files?.[0] ?? null)}
+              />
+              {importFileName ? (
+                <p className="text-[11px] font-mono text-muted-foreground">{importFileName}</p>
+              ) : null}
+            </div>
+
+            {parsingFile ? (
+              <p className="text-center text-sm text-muted-foreground py-4">
+                Analizando archivo...
+              </p>
+            ) : parsedImport ? (
+              <div className="space-y-3">
+                <div className="flex flex-wrap gap-2">
+                  <Badge
+                    variant="outline"
+                    className="border-success/40 bg-success/10 text-success font-mono"
+                  >
+                    {parsedImport.validRows.length} válidos listos
+                  </Badge>
+                  {parsedImport.invalidRows.length > 0 ? (
+                    <Badge variant="destructive" className="font-mono">
+                      {parsedImport.invalidRows.length} con observaciones
+                    </Badge>
+                  ) : null}
+                </div>
+
+                {parsedImport.validRows.length > 0 ? (
+                  <div className="rounded-lg border border-border overflow-hidden">
+                    <Table>
+                      <TableHeader>
+                        <TableRow className="border-border bg-muted/30">
+                          <TableHead className="text-xs">DNI</TableHead>
+                          <TableHead className="text-xs">Nombre</TableHead>
+                          <TableHead className="text-xs">Labor</TableHead>
+                          <TableHead className="text-xs">Teléfono</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {parsedImport.validRows.slice(0, 5).map((row, idx) => (
+                          <TableRow key={`${row.dni}-${idx}`} className="border-border">
+                            <TableCell className="font-mono text-xs">{row.dni}</TableCell>
+                            <TableCell className="text-xs">{row.fullName}</TableCell>
+                            <TableCell className="text-xs">{row.labor ?? "—"}</TableCell>
+                            <TableCell className="font-mono text-xs">
+                              {row.phone ?? "—"}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                    {parsedImport.validRows.length > 5 ? (
+                      <div className="border-t border-border bg-muted/20 px-3 py-1.5 text-[11px] text-muted-foreground">
+                        ... y {parsedImport.validRows.length - 5} trabajadores más.
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                {parsedImport.invalidRows.length > 0 ? (
+                  <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-2.5 text-xs text-destructive space-y-1 max-h-24 overflow-y-auto">
+                    {parsedImport.invalidRows.slice(0, 5).map((bad) => (
+                      <div key={`${bad.rowNumber}-${bad.rawDni}`}>
+                        Fila {bad.rowNumber}: {bad.reason} ({bad.rawDni || "sin DNI"})
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+
+          <DialogFooter className="mt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setImportOpen(false)}
+              disabled={isPending}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              onClick={confirmBulkImport}
+              disabled={isPending || !parsedImport || parsedImport.validRows.length === 0}
+            >
+              <Upload className="size-4" />
+              {isPending
+                ? "Importando..."
+                : `Importar ${parsedImport?.validRows.length ?? 0} trabajadores`}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

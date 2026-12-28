@@ -13,6 +13,7 @@ export type RegisterWorkerInput = {
   fullName: string;
   phone: string;
   labor: WorkerLabor;
+  referredByDni?: string;
 };
 
 type AuthContextValue = {
@@ -127,6 +128,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             fullName: input.fullName.trim(),
             phone: input.phone.replace(/\D/g, "").trim(),
             labor: input.labor,
+            referredByDni: input.referredByDni?.replace(/\D/g, "").trim() || null,
           }),
         }
       );

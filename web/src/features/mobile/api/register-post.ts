@@ -35,7 +35,13 @@ export async function postMobileRegister(request: Request) {
     const body = await request.json().catch(() => null);
     const parsed = mobileRegisterSchema.parse(body);
 
-    const worker = await selfRegisterWorker(parsed);
+    const worker = await selfRegisterWorker({
+      dni: parsed.dni,
+      fullName: parsed.fullName,
+      phone: parsed.phone,
+      labor: parsed.labor,
+      referredByDni: parsed.referredByDni || null,
+    });
 
     const token = await signPayload(
       {

@@ -23,6 +23,7 @@ export default function LoginScreen() {
   const [dni, setDni] = useState("");
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
+  const [referredByDni, setReferredByDni] = useState("");
   const [labor, setLabor] = useState<WorkerLabor>("Cosecha");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -55,6 +56,7 @@ export default function LoginScreen() {
   async function handleRegister() {
     const cleanName = fullName.trim();
     const cleanPhone = phone.replace(/\D/g, "");
+    const cleanRef = referredByDni.replace(/\D/g, "");
 
     if (cleanName.length < 3) {
       setError("Ingresa tu nombre y apellido completo.");
@@ -62,6 +64,10 @@ export default function LoginScreen() {
     }
     if (cleanPhone.length < 7 || cleanPhone.length > 15) {
       setError("Ingresa un número de teléfono o WhatsApp válido.");
+      return;
+    }
+    if (cleanRef.length > 0 && cleanRef.length !== 8) {
+      setError("Si ingresas el DNI de quien te invitó, debe tener 8 dígitos.");
       return;
     }
 
@@ -73,6 +79,7 @@ export default function LoginScreen() {
         fullName: cleanName,
         phone: cleanPhone,
         labor,
+        referredByDni: cleanRef || undefined,
       });
     } catch (err: unknown) {
       if (err instanceof ApiError) {
@@ -223,6 +230,23 @@ export default function LoginScreen() {
                     );
                   })}
                 </View>
+              </View>
+
+              <View style={styles.fieldGroup}>
+                <Text style={styles.label}>¿Te invitó un compañero? Su DNI (opcional)</Text>
+                <TextInput
+                  value={referredByDni}
+                  onChangeText={(text) => {
+                    setReferredByDni(text.replace(/\D/g, "").slice(0, 8));
+                    if (error) setError(null);
+                  }}
+                  placeholder="Ej. 71234567"
+                  placeholderTextColor="#94a3b8"
+                  keyboardType="number-pad"
+                  maxLength={8}
+                  style={styles.textInput}
+                  editable={!submitting}
+                />
               </View>
 
               {error ? (

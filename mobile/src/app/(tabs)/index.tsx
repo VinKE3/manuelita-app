@@ -27,6 +27,7 @@ import {
   MessageCircle,
   QrCode,
   Share2,
+  Ticket,
   Users,
   X,
 } from "lucide-react-native";
@@ -41,16 +42,19 @@ import type {
 } from "@/types/mobile-api";
 
 const AUTO_REFRESH_MS = 15000;
+const RRHH_WHATSAPP = process.env.EXPO_PUBLIC_RRHH_WHATSAPP ?? "51978659351";
 
 export default function ConvocatoriasScreen() {
   const { worker, pushRegistered, logout } = useAuth();
   const [flyers, setFlyers] = useState<MobileFlyer[]>([]);
   const [convocatorias, setConvocatorias] = useState<MobileConvocatoria[]>([]);
+  const [filterMode, setFilterMode] = useState<"all" | "confirmed">("all");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [previewImage, setPreviewImage] = useState<{ url: string; title: string } | null>(null);
   const [qrModal, setQrModal] = useState<{ url: string; title: string } | null>(null);
+  const [passItem, setPassItem] = useState<MobileConvocatoria | null>(null);
 
   const loadFeed = useCallback(async (isRefresh = false, silent = false) => {
     try {
@@ -103,6 +107,21 @@ export default function ConvocatoriasScreen() {
     const base = `${mobileEnv.apiUrl}/descargar`;
     return worker?.dni ? `${base}?ref=${worker.dni}` : base;
   }
+
+  async function handleContactRRHH() {
+    const text =
+      `Hola RR.HH. de Fundo Manuelita, soy ${worker?.fullName ?? "trabajador"} ` +
+      `(DNI ${worker?.dni ?? ""}). Tengo una consulta sobre las convocatorias.`;
+    const url = `https://wa.me/${RRHH_WHATSAPP.replace(/\D/g, "")}?text=${encodeURIComponent(text)}`;
+    try {
+      await Linking.openURL(url);
+    } catch {
+      Alert.alert("WhatsApp no disponible", `Escríbenos al +${RRHH_WHATSAPP}`);
+    }
+  }
+
+  const confirmedList = convocatorias.filter((c) => c.isConfirmedByMe);
+  const visibleConvocatorias = filterMode === "confirmed" ? confirmedList : convocatorias;
 
   async function handleShareWhatsApp(item: MobileConvocatoria) {
     const url = getReferralUrl();
@@ -274,19 +293,51 @@ export default function ConvocatoriasScreen() {
           ) : null}
 
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>
-              Próximas convocatorias ({convocatorias.length})
-            </Text>
+            <View style={styles.sectionHeaderRow}>
+              <Text style={styles.sectionTitle}>Convocatorias</Text>
+              <View style={styles.filterPills}>
+                <Pressable
+                  onPress={() => setFilterMode("all")}
+                  style={[styles.filterPill, filterMode === "all" && styles.filterPillActive]}
+                >
+                  <Text
+                    style={[
+                      styles.filterPillText,
+                      filterMode === "all" && styles.filterPillTextActive,
+                    ]}
+                  >
+                    Todas ({convocatorias.length})
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => setFilterMode("confirmed")}
+                  style={[
+                    styles.filterPill,
+                    filterMode === "confirmed" && styles.filterPillActive,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.filterPillText,
+                      filterMode === "confirmed" && styles.filterPillTextActive,
+                    ]}
+                  >
+                    Confirmadas ({confirmedList.length})
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
 
-            {convocatorias.length === 0 ? (
+            {visibleConvocatorias.length === 0 ? (
               <View style={styles.emptyCard}>
                 <Text style={styles.emptyText}>
-                  No hay convocatorias abiertas en este momento. Te avisaremos por notificación
-                  apenas se abra una nueva campaña.
+                  {filterMode === "confirmed"
+                    ? "Aún no tienes convocatorias confirmadas. Revisa la pestaña Todas para elegir un cupo."
+                    : "No hay convocatorias abiertas en este momento. Te avisaremos por notificación apenas se abra una nueva campaña."}
                 </Text>
               </View>
             ) : (
-              convocatorias.map((item) => {
+              visibleConvocatorias.map((item) => {
                 const pct = Math.min(
                   100,
                   Math.round((item.confirmedCount / Math.max(item.maxCapacity, 1)) * 100)
@@ -389,6 +440,18 @@ export default function ConvocatoriasScreen() {
                             <CheckCircle2 size={20} color="#1b5e20" />
                             <Text style={styles.confirmedText}>ASISTENCIA CONFIRMADA</Text>
                           </View>
+
+                          <Pressable
+                            onPress={() => setPassItem(item)}
+                            style={({ pressed }) => [
+                              styles.passBtn,
+                              pressed && { opacity: 0.9 },
+                            ]}
+                          >
+                            <Ticket size={18} color="#ffffff" />
+                            <Text style={styles.passBtnText}>VER MI PASE DE INGRESO (QR)</Text>
+                          </Pressable>
+
                           <View style={styles.secondaryActionsRow}>
                             <Pressable
                               onPress={() => handleShareWhatsApp(item)}
@@ -478,6 +541,18 @@ export default function ConvocatoriasScreen() {
               })
             )}
           </View>
+
+          {/* Soporte directo RR.HH. */}
+          <Pressable
+            onPress={() => void handleContactRRHH()}
+            style={({ pressed }) => [styles.helpCard, pressed && { opacity: 0.85 }]}
+          >
+            <MessageCircle size={20} color="#16a34a" />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.helpTitle}>¿Dudas sobre horarios o movilidad?</Text>
+              <Text style={styles.helpSubtitle}>Escribir a Recursos Humanos por WhatsApp</Text>
+            </View>
+          </Pressable>
         </ScrollView>
       )}
 
@@ -535,6 +610,87 @@ export default function ConvocatoriasScreen() {
             </Text>
             <Pressable onPress={() => setQrModal(null)} style={styles.qrCloseBtn}>
               <Text style={styles.qrCloseBtnText}>CERRAR</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Modal Pase Digital de Ingreso (Ticket QR) */}
+      <Modal
+        visible={Boolean(passItem)}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setPassItem(null)}
+      >
+        <View style={styles.qrOverlay}>
+          <View style={styles.ticketCard}>
+            <View style={styles.ticketTopStrip}>
+              <Image
+                source={require("../../../assets/images/manuelita-logo-light.png")}
+                style={styles.ticketLogo}
+                contentFit="contain"
+              />
+              <Pressable onPress={() => setPassItem(null)} hitSlop={10}>
+                <X size={22} color="#334155" />
+              </Pressable>
+            </View>
+
+            <View style={styles.ticketVerifiedPill}>
+              <CheckCircle2 size={16} color="#1b5e20" />
+              <Text style={styles.ticketVerifiedText}>CUPO CONFIRMADO</Text>
+            </View>
+
+            <View style={styles.ticketWorkerBox}>
+              <Text style={styles.ticketWorkerName}>{worker?.fullName}</Text>
+              <Text style={styles.ticketWorkerDni}>DNI {worker?.dni}</Text>
+              {worker?.labor ? (
+                <Text style={styles.ticketWorkerLabor}>Labor: {worker.labor}</Text>
+              ) : null}
+            </View>
+
+            <View style={styles.ticketDashedDivider} />
+
+            {passItem ? (
+              <>
+                <Text style={styles.ticketConvTitle} numberOfLines={2}>
+                  {passItem.title}
+                </Text>
+                <Text style={styles.ticketConvMeta}>
+                  {passItem.crop} • {passItem.modality}
+                </Text>
+                <Text style={styles.ticketConvMeta}>
+                  {new Date(passItem.startDate).toLocaleDateString("es-PE", {
+                    day: "2-digit",
+                    month: "short",
+                  })}{" "}
+                  al{" "}
+                  {new Date(passItem.endDate).toLocaleDateString("es-PE", {
+                    day: "2-digit",
+                    month: "short",
+                  })}
+                  {passItem.meetingPoint ? ` • ${passItem.meetingPoint}` : ""}
+                </Text>
+
+                <View style={styles.qrCodeBox}>
+                  <QRCode
+                    value={`MANUELITA|${passItem.id}|${worker?.dni ?? ""}`}
+                    size={195}
+                    color="#0f172a"
+                  />
+                </View>
+
+                <Text style={styles.ticketCodeText}>
+                  Código: {passItem.id.slice(0, 8).toUpperCase()}-{worker?.dni?.slice(-4)}
+                </Text>
+              </>
+            ) : null}
+
+            <Text style={styles.ticketFooterHint}>
+              Presenta este pase digital al abordar la movilidad o al ingresar al fundo.
+            </Text>
+
+            <Pressable onPress={() => setPassItem(null)} style={styles.qrCloseBtn}>
+              <Text style={styles.qrCloseBtnText}>LISTO</Text>
             </Pressable>
           </View>
         </View>
@@ -814,4 +970,111 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   qrCloseBtnText: { color: "#ffffff", fontSize: 15, fontWeight: "800" },
+  sectionHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  filterPills: {
+    flexDirection: "row",
+    backgroundColor: "#ffffff",
+    borderRadius: 99,
+    borderWidth: 1,
+    borderColor: "#cbd5e1",
+    padding: 3,
+    gap: 2,
+  },
+  filterPill: {
+    borderRadius: 99,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+  },
+  filterPillActive: {
+    backgroundColor: "#2e7d32",
+  },
+  filterPillText: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: "#475569",
+  },
+  filterPillTextActive: {
+    color: "#ffffff",
+    fontWeight: "700",
+  },
+  passBtn: {
+    height: 48,
+    borderRadius: 12,
+    backgroundColor: "#1b5e20",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  passBtnText: { color: "#ffffff", fontSize: 14, fontWeight: "800", letterSpacing: 0.3 },
+  helpCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "#bbf7d0",
+    backgroundColor: "#f0fdf4",
+    padding: 14,
+  },
+  helpTitle: { fontSize: 14, fontWeight: "700", color: "#14532d" },
+  helpSubtitle: { fontSize: 13, color: "#166534", marginTop: 1 },
+  ticketCard: {
+    width: "100%",
+    maxWidth: 360,
+    borderRadius: 24,
+    backgroundColor: "#ffffff",
+    padding: 20,
+    alignItems: "center",
+    gap: 10,
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+  },
+  ticketTopStrip: {
+    width: "100%",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingBottom: 6,
+  },
+  ticketLogo: { width: 122, height: 29 },
+  ticketVerifiedPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    borderRadius: 99,
+    backgroundColor: "#e8f5e9",
+    borderWidth: 1,
+    borderColor: "#86efac",
+    paddingHorizontal: 14,
+    paddingVertical: 5,
+  },
+  ticketVerifiedText: { fontSize: 12, fontWeight: "800", color: "#1b5e20", letterSpacing: 0.5 },
+  ticketWorkerBox: { alignItems: "center", gap: 2, paddingVertical: 4 },
+  ticketWorkerName: { fontSize: 18, fontWeight: "800", color: "#0f172a", textAlign: "center" },
+  ticketWorkerDni: {
+    fontSize: 20,
+    fontWeight: "800",
+    color: "#2e7d32",
+    fontFamily: "monospace",
+    letterSpacing: 1,
+  },
+  ticketWorkerLabor: { fontSize: 13, color: "#475569", fontWeight: "600" },
+  ticketDashedDivider: {
+    width: "100%",
+    borderBottomWidth: 1.5,
+    borderColor: "#cbd5e1",
+    borderStyle: "dashed",
+    marginVertical: 2,
+  },
+  ticketConvTitle: { fontSize: 16, fontWeight: "700", color: "#0f172a", textAlign: "center" },
+  ticketConvMeta: { fontSize: 12.5, color: "#475569", textAlign: "center" },
+  ticketCodeText: { fontSize: 12, fontFamily: "monospace", fontWeight: "700", color: "#64748b" },
+  ticketFooterHint: { fontSize: 12.5, color: "#475569", textAlign: "center", lineHeight: 18 },
 });

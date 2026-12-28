@@ -3,6 +3,10 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import {
+  exportConfirmationsToXlsx,
+  formatConfirmationsForWhatsApp,
+} from "@/lib/excel-helpers";
 import { uploadFlyerDirectToSupabase } from "@/lib/upload-flyer";
 import {
   createConvocatoriaAction,
@@ -87,7 +91,11 @@ export function useConvocatoriasFlyers() {
 
   // Confirmados modal
   const [confirmationsOpen, setConfirmationsOpen] = useState(false);
-  const [selectedConvTitle, setSelectedConvTitle] = useState("");
+  const [selectedConv, setSelectedConv] = useState<{
+    title: string;
+    startDate: Date;
+    maxCapacity: number;
+  } | null>(null);
   const [confirmations, setConfirmations] = useState<ConvocatoriaConfirmationItem[]>([]);
   const [loadingConfirmations, setLoadingConfirmations] = useState(false);
 
@@ -196,7 +204,11 @@ export function useConvocatoriasFlyers() {
   }
 
   function openConfirmations(conv: ConvocatoriaListItem) {
-    setSelectedConvTitle(conv.title);
+    setSelectedConv({
+      title: conv.title,
+      startDate: conv.startDate,
+      maxCapacity: conv.maxCapacity,
+    });
     setConfirmations([]);
     setConfirmationsOpen(true);
     setLoadingConfirmations(true);
@@ -212,6 +224,28 @@ export function useConvocatoriasFlyers() {
     });
   }
 
+  function exportConfirmationsExcel() {
+    if (!selectedConv || confirmations.length === 0) return;
+    exportConfirmationsToXlsx(selectedConv.title, confirmations);
+    toast.success("Excel de confirmados descargado.");
+  }
+
+  async function copyConfirmationsWhatsApp() {
+    if (!selectedConv || confirmations.length === 0) return;
+    const text = formatConfirmationsForWhatsApp(
+      selectedConv.title,
+      selectedConv.startDate,
+      selectedConv.maxCapacity,
+      confirmations
+    );
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success("Lista copiada y lista para pegar en WhatsApp.");
+    } catch {
+      toast.error("No se pudo copiar al portapapeles.");
+    }
+  }
+
   function pushConvocatoria(conv: ConvocatoriaListItem) {
     startTransition(async () => {
       const res = await sendConvocatoriaPushAction({ id: conv.id, targetCropOnly: false });
@@ -222,6 +256,7 @@ export function useConvocatoriasFlyers() {
       toast.success(
         `Notificación enviada: ${res.data.sentCount}/${res.data.totalTargets} dispositivos.`
       );
+      router.refresh();
     });
   }
 
@@ -261,6 +296,7 @@ export function useConvocatoriasFlyers() {
       toast.success(
         `Flyer notificado a ${res.data.sentCount}/${res.data.totalTargets} dispositivos.`
       );
+      router.refresh();
     });
   }
 
@@ -304,9 +340,11 @@ export function useConvocatoriasFlyers() {
     isPending,
     confirmationsOpen,
     setConfirmationsOpen,
-    selectedConvTitle,
+    selectedConv,
     confirmations,
     loadingConfirmations,
+    exportConfirmationsExcel,
+    copyConfirmationsWhatsApp,
     submitConvocatoria,
     submitFlyer,
     openConfirmations,

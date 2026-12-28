@@ -16,6 +16,13 @@ export const mobileRegisterSchema = z
       .trim()
       .regex(/^\d{7,15}$/, "Ingresa un número de teléfono o WhatsApp válido."),
     labor: z.enum(WORKER_LABORS, { message: "Selecciona tu labor principal." }),
+    referredByDni: z
+      .string()
+      .trim()
+      .regex(/^\d{8}$/, "El DNI de quien te invitó debe tener 8 dígitos.")
+      .optional()
+      .nullable()
+      .or(z.literal("")),
   })
   .strict();
 

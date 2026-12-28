@@ -28,6 +28,8 @@ export const convocatorias = pgTable("convocatorias", {
   status: convocatoriaStatusEnum("status").default("open").notNull(),
   flyerImageUrl: text("flyer_image_url"),
   flyerStoragePath: text("flyer_storage_path"),
+  lastPushSentAt: timestamp("last_push_sent_at", { withTimezone: true }),
+  lastPushSentCount: integer("last_push_sent_count").default(0).notNull(),
   createdByAdminId: uuid("created_by_admin_id")
     .notNull()
     .references(() => admins.id),

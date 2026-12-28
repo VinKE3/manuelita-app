@@ -15,6 +15,8 @@ export const flyers = pgTable("flyers", {
   isActive: boolean("is_active").default(true).notNull(),
   priority: integer("priority").default(0).notNull(),
   expiresAt: timestamp("expires_at", { withTimezone: true }),
+  lastPushSentAt: timestamp("last_push_sent_at", { withTimezone: true }),
+  lastPushSentCount: integer("last_push_sent_count").default(0).notNull(),
   createdByAdminId: uuid("created_by_admin_id")
     .notNull()
     .references(() => admins.id),

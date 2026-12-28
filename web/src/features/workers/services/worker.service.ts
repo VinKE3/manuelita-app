@@ -1,7 +1,11 @@
 import { and, count, desc, eq, ilike, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { workerPushTokens, workers } from "@/db/schema";
-import type { CreateWorkerInput, UpdateWorkerInput } from "../schemas/worker.schema";
+import type {
+  BulkImportRowInput,
+  CreateWorkerInput,
+  UpdateWorkerInput,
+} from "../schemas/worker.schema";
 
 export type WorkerListItem = {
   id: string;
@@ -10,6 +14,8 @@ export type WorkerListItem = {
   phone: string | null;
   labor: string | null;
   source: string;
+  referredByDni: string | null;
+  referredByName: string | null;
   crops: string[];
   isActive: boolean;
   notes: string | null;
@@ -23,6 +29,7 @@ export type WorkerStats = {
   active: number;
   withPush: number;
   selfRegistered: number;
+  laborBreakdown: Record<string, number>;
 };
 
 export async function getWorkerStats(): Promise<WorkerStats> {
@@ -49,11 +56,27 @@ export async function getWorkerStats(): Promise<WorkerStats> {
     .innerJoin(workers, eq(workers.id, workerPushTokens.workerId))
     .where(and(isNull(workers.deletedAt), eq(workers.isActive, true)));
 
+  const laborRows = await db
+    .select({
+      labor: workers.labor,
+      value: count(),
+    })
+    .from(workers)
+    .where(and(isNull(workers.deletedAt), eq(workers.isActive, true)))
+    .groupBy(workers.labor);
+
+  const laborBreakdown: Record<string, number> = {};
+  for (const row of laborRows) {
+    const key = row.labor?.trim() || "Sin asignar";
+    laborBreakdown[key] = Number(row.value ?? 0);
+  }
+
   return {
     total: Number(totalRow?.value ?? 0),
     active: Number(activeRow?.value ?? 0),
     withPush: Number(pushRow?.value ?? 0),
     selfRegistered: Number(selfRow?.value ?? 0),
+    laborBreakdown,
   };
 }
 
@@ -85,6 +108,7 @@ export async function listWorkersWithPushCount(
       phone: workers.phone,
       labor: workers.labor,
       source: workers.source,
+      referredByDni: workers.referredByDni,
       crops: workers.crops,
       isActive: workers.isActive,
       notes: workers.notes,
@@ -98,8 +122,15 @@ export async function listWorkersWithPushCount(
     .groupBy(workers.id)
     .orderBy(desc(workers.createdAt));
 
+  // Mapa rápido DNI -> nombre para resolver "Referido por" sin join extra pesado
+  const dniToName = new Map<string, string>();
+  for (const row of rows) {
+    dniToName.set(row.dni, row.fullName);
+  }
+
   return rows.map((row) => ({
     ...row,
+    referredByName: row.referredByDni ? (dniToName.get(row.referredByDni) ?? null) : null,
     pushDevicesCount: Number(row.pushDevicesCount ?? 0),
   }));
 }
@@ -172,7 +203,14 @@ export async function selfRegisterWorker(input: {
   fullName: string;
   phone: string;
   labor: string;
+  referredByDni?: string | null;
 }) {
+  const cleanDni = input.dni.trim();
+  const cleanRef =
+    input.referredByDni && input.referredByDni.trim() && input.referredByDni.trim() !== cleanDni
+      ? input.referredByDni.trim()
+      : null;
+
   const [existing] = await db
     .select({
       id: workers.id,
@@ -180,7 +218,7 @@ export async function selfRegisterWorker(input: {
       deletedAt: workers.deletedAt,
     })
     .from(workers)
-    .where(eq(workers.dni, input.dni.trim()))
+    .where(eq(workers.dni, cleanDni))
     .limit(1);
 
   if (existing && !existing.deletedAt) {
@@ -204,6 +242,7 @@ export async function selfRegisterWorker(input: {
         phone: input.phone.trim(),
         labor: input.labor,
         source: "self_registered",
+        referredByDni: cleanRef,
         crops: [],
         notes: "Re-registrado desde la app móvil",
         isActive: true,
@@ -227,13 +266,14 @@ export async function selfRegisterWorker(input: {
   const [created] = await db
     .insert(workers)
     .values({
-      dni: input.dni.trim(),
+      dni: cleanDni,
       fullName: input.fullName.trim(),
       phone: input.phone.trim(),
       labor: input.labor,
       source: "self_registered",
+      referredByDni: cleanRef,
       crops: [],
-      notes: "Registrado desde la app móvil",
+      notes: cleanRef ? `Registrado desde la app (Ref. DNI ${cleanRef})` : "Registrado desde la app móvil",
       isActive: true,
       lastLoginAt: new Date(),
     })
@@ -250,6 +290,67 @@ export async function selfRegisterWorker(input: {
   return created;
 }
 
+export async function bulkImportWorkers(rows: BulkImportRowInput[]) {
+  // Deduplicar por DNI manteniendo la última aparición del archivo
+  const deduped = new Map<string, BulkImportRowInput>();
+  for (const row of rows) {
+    deduped.set(row.dni.trim(), row);
+  }
+
+  const uniqueRows = Array.from(deduped.values());
+
+  return db.transaction(async (tx) => {
+    const existingRows = await tx
+      .select({ id: workers.id, dni: workers.dni, deletedAt: workers.deletedAt })
+      .from(workers);
+
+    const existingMap = new Map(existingRows.map((r) => [r.dni, r]));
+    let inserted = 0;
+    let updated = 0;
+
+    for (const row of uniqueRows) {
+      const normalizedCrops = Array.from(
+        new Set(row.crops.map((c) => c.trim()).filter(Boolean))
+      );
+      const found = existingMap.get(row.dni);
+
+      if (found) {
+        await tx
+          .update(workers)
+          .set({
+            fullName: row.fullName.trim(),
+            phone: row.phone?.trim() || null,
+            labor: row.labor?.trim() || null,
+            crops: normalizedCrops,
+            isActive: true,
+            deletedAt: null,
+            updatedAt: new Date(),
+          })
+          .where(eq(workers.id, found.id));
+        updated += 1;
+      } else {
+        await tx.insert(workers).values({
+          dni: row.dni.trim(),
+          fullName: row.fullName.trim(),
+          phone: row.phone?.trim() || null,
+          labor: row.labor?.trim() || null,
+          source: "admin",
+          crops: normalizedCrops,
+          notes: "Importado desde Excel",
+          isActive: true,
+        });
+        inserted += 1;
+      }
+    }
+
+    return {
+      totalProcessed: uniqueRows.length,
+      inserted,
+      updated,
+    };
+  });
+}
+
 export async function createWorker(input: CreateWorkerInput) {
   const existing = await db
     .select({ id: workers.id, deletedAt: workers.deletedAt })
@@ -264,6 +365,10 @@ export async function createWorker(input: CreateWorkerInput) {
   const normalizedCrops = Array.from(
     new Set(input.crops.map((c) => c.trim()).filter(Boolean))
   );
+  const cleanRef =
+    input.referredByDni && input.referredByDni.trim() && input.referredByDni.trim() !== input.dni
+      ? input.referredByDni.trim()
+      : null;
 
   if (existing.length > 0 && existing[0].deletedAt) {
     const [restored] = await db
@@ -273,6 +378,7 @@ export async function createWorker(input: CreateWorkerInput) {
         phone: input.phone?.trim() || null,
         labor: input.labor?.trim() || null,
         source: "admin",
+        referredByDni: cleanRef,
         crops: normalizedCrops,
         notes: input.notes?.trim() || null,
         isActive: input.isActive,
@@ -292,6 +398,7 @@ export async function createWorker(input: CreateWorkerInput) {
       phone: input.phone?.trim() || null,
       labor: input.labor?.trim() || null,
       source: "admin",
+      referredByDni: cleanRef,
       crops: normalizedCrops,
       notes: input.notes?.trim() || null,
       isActive: input.isActive,
@@ -305,6 +412,10 @@ export async function updateWorker(input: UpdateWorkerInput) {
   const normalizedCrops = Array.from(
     new Set(input.crops.map((c) => c.trim()).filter(Boolean))
   );
+  const cleanRef =
+    input.referredByDni && input.referredByDni.trim() && input.referredByDni.trim() !== input.dni
+      ? input.referredByDni.trim()
+      : null;
 
   const duplicate = await db
     .select({ id: workers.id })
@@ -323,6 +434,7 @@ export async function updateWorker(input: UpdateWorkerInput) {
       fullName: input.fullName,
       phone: input.phone?.trim() || null,
       labor: input.labor?.trim() || null,
+      referredByDni: cleanRef,
       crops: normalizedCrops,
       notes: input.notes?.trim() || null,
       isActive: input.isActive,

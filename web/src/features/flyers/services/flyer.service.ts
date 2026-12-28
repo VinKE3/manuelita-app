@@ -16,6 +16,8 @@ export type FlyerListItem = {
   isActive: boolean;
   priority: number;
   expiresAt: Date | null;
+  lastPushSentAt: Date | null;
+  lastPushSentCount: number;
   createdAt: Date;
 };
 
@@ -32,6 +34,8 @@ export async function listFlyers(): Promise<FlyerListItem[]> {
       isActive: flyers.isActive,
       priority: flyers.priority,
       expiresAt: flyers.expiresAt,
+      lastPushSentAt: flyers.lastPushSentAt,
+      lastPushSentCount: flyers.lastPushSentCount,
       createdAt: flyers.createdAt,
     })
     .from(flyers)
@@ -148,6 +152,10 @@ export async function broadcastFlyerPush(flyerId: string) {
     .where(and(isNull(workers.deletedAt), eq(workers.isActive, true)));
 
   if (tokenRows.length === 0) {
+    await db
+      .update(flyers)
+      .set({ lastPushSentAt: new Date(), lastPushSentCount: 0, updatedAt: new Date() })
+      .where(eq(flyers.id, flyer.id));
     return { sentCount: 0, totalTargets: 0, removedInvalid: 0, errors: [] as string[] };
   }
 
@@ -169,6 +177,15 @@ export async function broadcastFlyerPush(flyerId: string) {
       .delete(workerPushTokens)
       .where(inArray(workerPushTokens.expoPushToken, result.invalidTokens));
   }
+
+  await db
+    .update(flyers)
+    .set({
+      lastPushSentAt: new Date(),
+      lastPushSentCount: result.sentCount,
+      updatedAt: new Date(),
+    })
+    .where(eq(flyers.id, flyer.id));
 
   return {
     sentCount: result.sentCount,
