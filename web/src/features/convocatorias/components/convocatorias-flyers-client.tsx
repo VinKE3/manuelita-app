@@ -696,12 +696,21 @@ export function ConvocatoriasFlyersClient({ initialConvocatorias, initialFlyers 
           ) : (
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <Badge
-                  variant="outline"
-                  className="border-success/40 bg-success/10 text-success font-mono text-xs"
-                >
-                  {state.confirmations.length} / {state.selectedConv?.maxCapacity ?? "—"} confirmados
-                </Badge>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge
+                    variant="outline"
+                    className="border-success/40 bg-success/10 text-success font-mono text-xs"
+                  >
+                    {state.confirmations.length} / {state.selectedConv?.maxCapacity ?? "—"} confirmados
+                  </Badge>
+                  <Badge
+                    variant="outline"
+                    className="border-border bg-muted/60 text-foreground font-mono text-xs"
+                  >
+                    {state.confirmations.filter((c) => Boolean(c.checkedInAt)).length} /{" "}
+                    {state.confirmations.length} ingresaron
+                  </Badge>
+                </div>
 
                 <div className="flex flex-wrap items-center gap-2">
                   <Button
@@ -732,7 +741,8 @@ export function ConvocatoriasFlyersClient({ initialConvocatorias, initialFlyers 
                       <TableHead>Nombre</TableHead>
                       <TableHead>Labor</TableHead>
                       <TableHead>Teléfono</TableHead>
-                      <TableHead className="text-right">Hora</TableHead>
+                      <TableHead>Ingreso</TableHead>
+                      <TableHead className="text-right">Confirmó</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -747,6 +757,22 @@ export function ConvocatoriasFlyersClient({ initialConvocatorias, initialFlyers 
                         </TableCell>
                         <TableCell className="font-mono text-xs text-muted-foreground">
                           {item.phone || "—"}
+                        </TableCell>
+                        <TableCell className="text-xs">
+                          {item.checkedInAt ? (
+                            <Badge
+                              variant="outline"
+                              className="border-success/40 bg-success/10 text-success font-mono text-[11px]"
+                            >
+                              Ingresó{" "}
+                              {new Date(item.checkedInAt).toLocaleTimeString("es-PE", {
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}
+                            </Badge>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">Pendiente</span>
+                          )}
                         </TableCell>
                         <TableCell className="text-right font-mono text-[11px] text-muted-foreground">
                           {new Date(item.confirmedAt).toLocaleString("es-PE", {

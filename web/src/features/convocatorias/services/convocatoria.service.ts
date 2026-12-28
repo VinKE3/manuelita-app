@@ -34,6 +34,7 @@ export type ConvocatoriaListItem = {
   meetingPoint: string | null;
   maxCapacity: number;
   confirmedCount: number;
+  checkedInCount: number;
   hideWhenFull: boolean;
   status: "open" | "full" | "closed";
   flyerImageUrl: string | null;
@@ -52,6 +53,7 @@ export type ConvocatoriaConfirmationItem = {
   labor: string | null;
   crops: string[];
   confirmedAt: Date;
+  checkedInAt: Date | null;
 };
 
 export type AttendanceErrorCode =
@@ -84,6 +86,7 @@ export async function listConvocatorias(): Promise<ConvocatoriaListItem[]> {
       meetingPoint: convocatorias.meetingPoint,
       maxCapacity: convocatorias.maxCapacity,
       confirmedCount: convocatorias.confirmedCount,
+      checkedInCount: sql<number>`COALESCE((SELECT COUNT(*)::int FROM convocatoria_confirmations cc WHERE cc.convocatoria_id = ${convocatorias.id} AND cc.checked_in_at IS NOT NULL), 0)`,
       hideWhenFull: convocatorias.hideWhenFull,
       status: convocatorias.status,
       flyerImageUrl: convocatorias.flyerImageUrl,
@@ -115,6 +118,7 @@ export async function listConvocatoriasForWorker(workerId: string) {
       meetingPoint: convocatorias.meetingPoint,
       maxCapacity: convocatorias.maxCapacity,
       confirmedCount: convocatorias.confirmedCount,
+      checkedInCount: sql<number>`COALESCE((SELECT COUNT(*)::int FROM convocatoria_confirmations cc WHERE cc.convocatoria_id = ${convocatorias.id} AND cc.checked_in_at IS NOT NULL), 0)`,
       hideWhenFull: convocatorias.hideWhenFull,
       status: convocatorias.status,
       flyerImageUrl: convocatorias.flyerImageUrl,
@@ -330,6 +334,7 @@ export async function listConfirmationsForConvocatoria(
       labor: workers.labor,
       crops: workers.crops,
       confirmedAt: convocatoriaConfirmations.confirmedAt,
+      checkedInAt: convocatoriaConfirmations.checkedInAt,
     })
     .from(convocatoriaConfirmations)
     .innerJoin(workers, eq(workers.id, convocatoriaConfirmations.workerId))

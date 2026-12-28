@@ -160,6 +160,16 @@ export function exportConfirmationsToXlsx(
       hour: "2-digit",
       minute: "2-digit",
     }),
+    "Asistió (QR)": item.checkedInAt ? "SÍ" : "NO",
+    "Hora de ingreso": item.checkedInAt
+      ? new Date(item.checkedInAt).toLocaleString("es-PE", {
+          day: "2-digit",
+          month: "2-digit",
+          year: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+        })
+      : "",
   }));
 
   const worksheet = XLSX.utils.json_to_sheet(exportRows);
@@ -170,6 +180,8 @@ export function exportConfirmationsToXlsx(
     { wch: 18 },
     { wch: 15 },
     { wch: 22 },
+    { wch: 20 },
+    { wch: 13 },
     { wch: 20 },
   ];
 
@@ -198,16 +210,21 @@ export function formatConfirmationsForWhatsApp(
     year: "numeric",
   });
 
+  const checkedInCount = rows.filter((r) => Boolean(r.checkedInAt)).length;
+  const attendanceSuffix =
+    checkedInCount > 0 ? ` | Ingresaron: *${checkedInCount}/${rows.length}*` : "";
+
   const header =
     `📋 *LISTA DE CONFIRMADOS — FUNDO MANUELITA*\n` +
     `📌 *${convocatoriaTitle}*\n` +
-    `📅 Inicio: ${dateStr} | Aforo: *${rows.length}/${maxCapacity}*\n` +
+    `📅 Inicio: ${dateStr} | Aforo: *${rows.length}/${maxCapacity}*${attendanceSuffix}\n` +
     `────────────────────\n`;
 
   const lines = rows.map((item, idx) => {
     const laborText = item.labor ? ` • ${item.labor}` : "";
     const phoneText = item.phone ? ` • ${item.phone}` : "";
-    return `${idx + 1}. ${item.fullName} (DNI ${item.dni}${laborText}${phoneText})`;
+    const prefix = checkedInCount > 0 ? (item.checkedInAt ? "✅ " : "⏳ ") : "";
+    return `${prefix}${idx + 1}. ${item.fullName} (DNI ${item.dni}${laborText}${phoneText})`;
   });
 
   return `${header}${lines.join("\n")}`;

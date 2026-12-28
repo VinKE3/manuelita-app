@@ -2,18 +2,19 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Megaphone, ShieldCheck, Users } from "lucide-react";
+import { Megaphone, QrCode, ShieldCheck, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 type NavItem = {
   href: string;
   label: string;
-  icon: "workers" | "convocatorias" | "admins";
+  icon: "workers" | "convocatorias" | "checkin" | "admins";
 };
 
 const iconMap = {
   workers: Users,
   convocatorias: Megaphone,
+  checkin: QrCode,
   admins: ShieldCheck,
 };
 
@@ -26,6 +27,11 @@ export function DashboardNav({ isSuperAdmin }: { isSuperAdmin: boolean }) {
       href: "/dashboard/convocatorias",
       label: "Flyers y Convocatorias",
       icon: "convocatorias",
+    },
+    {
+      href: "/dashboard/ingreso",
+      label: "Control de Ingreso (QR)",
+      icon: "checkin",
     },
   ];
 
