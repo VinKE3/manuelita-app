@@ -8,6 +8,7 @@ import {
 } from "@/db/schema";
 import { sendExpoPushBatch } from "@/lib/notifications/expo-push";
 import { deleteFlyerImage } from "@/lib/supabase/server";
+import { recordAdminNotification } from "@/features/notifications/services/notification.service";
 import type {
   CreateConvocatoriaInput,
   UpdateConvocatoriaInput,
@@ -450,12 +451,55 @@ export async function confirmWorkerAttendance(convocatoriaId: string, workerId: 
       workerId,
     });
 
+    const [workerInfo] = await tx
+      .select({
+        fullName: workers.fullName,
+        dni: workers.dni,
+        labor: workers.labor,
+      })
+      .from(workers)
+      .where(eq(workers.id, workerId))
+      .limit(1);
+
     return {
       confirmed: true,
       confirmedCount: updated.confirmedCount,
       maxCapacity: updated.maxCapacity,
       spotsRemaining: Math.max(updated.maxCapacity - updated.confirmedCount, 0),
       status: updated.status,
+      convTitle: target.title,
+      workerInfo,
+    };
+  }).then(async (res) => {
+    const workerName = res.workerInfo?.fullName ?? "Un trabajador";
+    const workerDni = res.workerInfo?.dni ?? "—";
+    const laborSuffix = res.workerInfo?.labor ? ` • ${res.workerInfo.labor}` : "";
+
+    await recordAdminNotification({
+      type: "attendance_confirmed",
+      title: "Nueva confirmación de asistencia",
+      message: `${workerName} (DNI ${workerDni}${laborSuffix}) confirmó cupo en "${res.convTitle}" (${res.confirmedCount}/${res.maxCapacity}).`,
+      href: "/dashboard/convocatorias",
+      convocatoriaId,
+      workerId,
+    });
+
+    if (res.status === "full") {
+      await recordAdminNotification({
+        type: "capacity_reached",
+        title: "¡Aforo completo alcanzado!",
+        message: `"${res.convTitle}" completó sus ${res.maxCapacity} cupos disponibles.`,
+        href: "/dashboard/convocatorias",
+        convocatoriaId,
+      });
+    }
+
+    return {
+      confirmed: res.confirmed,
+      confirmedCount: res.confirmedCount,
+      maxCapacity: res.maxCapacity,
+      spotsRemaining: res.spotsRemaining,
+      status: res.status,
     };
   });
 }
@@ -505,10 +549,20 @@ export async function cancelWorkerAttendance(convocatoriaId: string, workerId: s
       })
       .where(eq(convocatorias.id, convocatoriaId))
       .returning({
+        title: convocatorias.title,
         confirmedCount: convocatorias.confirmedCount,
         maxCapacity: convocatorias.maxCapacity,
         status: convocatorias.status,
       });
+
+    const [workerInfo] = await tx
+      .select({
+        fullName: workers.fullName,
+        dni: workers.dni,
+      })
+      .from(workers)
+      .where(eq(workers.id, workerId))
+      .limit(1);
 
     return {
       confirmed: false,
@@ -516,6 +570,30 @@ export async function cancelWorkerAttendance(convocatoriaId: string, workerId: s
       maxCapacity: updated.maxCapacity,
       spotsRemaining: Math.max(updated.maxCapacity - updated.confirmedCount, 0),
       status: updated.status,
+      didCancel: true as const,
+      convTitle: updated.title,
+      workerInfo,
+    };
+  }).then(async (res) => {
+    if ("didCancel" in res && res.didCancel) {
+      const workerName = res.workerInfo?.fullName ?? "Un trabajador";
+      const workerDni = res.workerInfo?.dni ?? "—";
+      await recordAdminNotification({
+        type: "attendance_cancelled",
+        title: "Cupo cancelado",
+        message: `${workerName} (DNI ${workerDni}) canceló su asistencia en "${res.convTitle}" (${res.confirmedCount}/${res.maxCapacity}).`,
+        href: "/dashboard/convocatorias",
+        convocatoriaId,
+        workerId,
+      });
+    }
+
+    return {
+      confirmed: res.confirmed,
+      confirmedCount: res.confirmedCount,
+      maxCapacity: res.maxCapacity,
+      spotsRemaining: res.spotsRemaining,
+      status: res.status,
     };
   });
 }

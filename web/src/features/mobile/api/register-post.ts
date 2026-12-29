@@ -6,6 +6,7 @@ import {
   SelfRegisterError,
   selfRegisterWorker,
 } from "@/features/workers/services/worker.service";
+import { recordAdminNotification } from "@/features/notifications/services/notification.service";
 import { mobileRegisterSchema } from "../schemas/mobile.schema";
 
 function extractIpFromRequest(request: Request): string {
@@ -41,6 +42,15 @@ export async function postMobileRegister(request: Request) {
       phone: parsed.phone,
       labor: parsed.labor,
       referredByDni: parsed.referredByDni || null,
+    });
+
+    const refSuffix = parsed.referredByDni ? ` (referido por DNI ${parsed.referredByDni})` : "";
+    await recordAdminNotification({
+      type: "worker_registered",
+      title: "Nuevo trabajador registrado (App)",
+      message: `${worker.fullName} (DNI ${worker.dni} • ${worker.labor ?? "Sin labor"}) se registró desde la app móvil${refSuffix}.`,
+      href: "/dashboard/trabajadores",
+      workerId: worker.id,
     });
 
     const token = await signPayload(

@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DashboardNav } from "@/components/shared/dashboard-nav";
 import { LiveAutoRefresh } from "@/components/shared/live-auto-refresh";
+import { AdminNotificationsBell } from "@/features/notifications/components/admin-notifications-bell";
 import { logoutAdminAction } from "@/features/auth/actions/auth.actions";
 import { getAdminSession } from "@/lib/security/action-guard";
 
@@ -85,6 +86,7 @@ export default async function DashboardLayout({
           </p>
 
           <div className="flex items-center gap-2">
+            <AdminNotificationsBell />
             <LiveAutoRefresh />
             <form action={logoutAdminAction} className="md:hidden">
               <Button type="submit" variant="ghost" size="sm">

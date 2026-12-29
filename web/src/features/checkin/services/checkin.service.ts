@@ -1,6 +1,7 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { convocatoriaConfirmations, convocatorias, workers } from "@/db/schema";
+import { recordAdminNotification } from "@/features/notifications/services/notification.service";
 import type { CheckInRequestInput } from "../schemas/checkin.schema";
 
 const MANUELITA_QR_REGEX =
@@ -224,6 +225,15 @@ export async function processWorkerCheckIn(
       checkedInAt: latest?.checkedInAt?.toISOString(),
     };
   }
+
+  await recordAdminNotification({
+    type: "worker_checked_in",
+    title: "Ingreso registrado (QR)",
+    message: `${worker.fullName} (DNI ${worker.dni}) registró su ingreso en "${conv.title}".`,
+    href: "/dashboard/ingreso",
+    convocatoriaId: conv.id,
+    workerId: worker.id,
+  });
 
   return {
     status: "checked_in",

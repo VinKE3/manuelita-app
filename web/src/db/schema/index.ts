@@ -5,3 +5,4 @@ export * from "./convocatorias";
 export * from "./flyers";
 export * from "./convocatoria-confirmations";
 export * from "./worker-push-tokens";
+export * from "./admin-notifications";
